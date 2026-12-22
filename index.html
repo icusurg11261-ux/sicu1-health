@@ -1,0 +1,1648 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบรายงานผลตรวจสุขภาพประจำปี เจ้าหน้าที่ SICU 1 โรงพยาบาลอุดรธานี</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Sarabun', 'sans-serif'] },
+          colors: { clinical: { 50: '#f0fdfa', 100: '#ccfbf1', 600: '#0d9488', 700: '#0f766e', 800: '#115e59', 900: '#134e4a' } }
+        }
+      }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    body { font-family: 'Sarabun', sans-serif; background-color: #f8fafc; color: #1e293b; }
+    .matrix-table { border-collapse: collapse; font-size: 11.5px; width: 100%; background: #fff; }
+    .matrix-table th, .matrix-table td { border: 1px solid #334155; padding: 3px 4px; text-align: center; vertical-align: middle; }
+    .matrix-table th { font-weight: 600; background: #f1f5f9; color: #0f172a; }
+    .matrix-table .v-header { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; height: 112px; padding: 4px 2px; font-size: 11px; line-height: 1.15; }
+    .matrix-table td.name-cell { text-align: left; white-space: nowrap; padding: 3px 6px; font-weight: 500; color: #0369a1; }
+    .matrix-table .name-link { cursor: pointer; }
+    .matrix-table .name-link:hover { text-decoration: underline; color: #0f766e; }
+    .lvl-1 { background-color: #fde4c8 !important; color: #7c2d12 !important; font-weight: 600; }
+    .lvl-2 { background-color: #ea7c17 !important; color: #111827 !important; font-weight: 700; }
+    .lvl-3 { background-color: #ef2323 !important; color: #ffffff !important; font-weight: 700; }
+    .bg-grp-A { background-color: #fff200 !important; color: #0f172a; font-weight: 700; }
+    .bg-grp-B { background-color: #f472b6 !important; color: #0f172a; font-weight: 700; }
+    .bg-grp-O { background-color: #38bdf8 !important; color: #0f172a; font-weight: 700; }
+    .bg-grp-AB { background-color: #c084fc !important; color: #0f172a; font-weight: 700; }
+    @media print {
+      @page { size: A4 landscape; margin: 6mm; }
+      body { background: #fff !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+      .no-print { display: none !important; }
+      .print-full { max-width: 100% !important; padding: 0 !important; margin: 0 !important; box-shadow: none !important; border: none !important; }
+      .matrix-table { font-size: 9px !important; }
+      .matrix-table .v-header { height: 85px !important; font-size: 8.5px !important; }
+      .matrix-table th, .matrix-table td { padding: 2px 2px !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- LOGIN SCREEN -->
+  <div id="authScreen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-100 to-teal-50">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-lg border border-slate-200 p-7">
+      <div class="flex items-center gap-3 mb-5">
+        <div class="w-12 h-12 rounded-xl bg-clinical-700 text-white flex items-center justify-center shadow"><i data-lucide="heart-pulse" class="w-7 h-7"></i></div>
+        <div>
+          <h1 class="text-lg font-bold text-slate-800 leading-tight">ผลตรวจสุขภาพประจำปีเจ้าหน้าที่</h1>
+          <p class="text-xs text-slate-500">หอผู้ป่วยหนักศัลยกรรม 1 (SICU 1) โรงพยาบาลอุดรธานี</p>
+        </div>
+      </div>
+      <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-5 text-xs text-amber-900 flex gap-2">
+        <i data-lucide="shield-alert" class="w-4 h-4 shrink-0 mt-0.5 text-amber-600"></i>
+        <div><strong>คุ้มครองข้อมูลส่วนบุคคล (PDPA):</strong> ข้อมูลสุขภาพเป็นข้อมูลอ่อนไหว จำกัดสิทธิ์เฉพาะผู้ดูแลที่เข้าสู่ระบบผ่าน Supabase เท่านั้น</div>
+      </div>
+      <form id="loginForm" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">อีเมลผู้ดูแลระบบ (Supabase Auth)</label>
+          <input id="loginEmail" type="email" required placeholder="admin@hospital.go.th" class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-clinical-600 outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">รหัสผ่าน</label>
+          <input id="loginPassword" type="password" required placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-clinical-600 outline-none" />
+        </div>
+        <div id="loginError" class="hidden text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg p-2.5"></div>
+        <button type="submit" id="btnLogin" class="w-full py-2.5 bg-clinical-700 hover:bg-clinical-800 text-white font-semibold rounded-lg text-sm transition flex items-center justify-center gap-2">
+          <i data-lucide="log-in" class="w-4 h-4"></i> เข้าสู่ระบบ Supabase
+        </button>
+      </form>
+      <div class="my-4 flex items-center gap-2 text-xs text-slate-400"><div class="flex-1 h-px bg-slate-200"></div><span>หรือ</span><div class="flex-1 h-px bg-slate-200"></div></div>
+      <button onclick="enterLocalMode()" class="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg text-sm transition flex items-center justify-center gap-2 border border-slate-300">
+        <i data-lucide="laptop" class="w-4 h-4"></i> โหมดทดสอบในเครื่อง (นำเข้า Excel / แก้ไข / สร้าง PPTX)
+      </button>
+      <p class="text-[11px] text-slate-400 text-center mt-1.5">เก็บข้อมูลเฉพาะในเบราว์เซอร์เครื่องนี้ ไม่ส่งออกอินเทอร์เน็ต</p>
+      <div class="mt-4 pt-4 border-t border-slate-100 flex justify-between items-center text-xs">
+        <span id="sbConfigStatus" class="text-slate-500"></span>
+        <button onclick="openConfigModal()" class="text-clinical-700 hover:underline font-medium flex items-center gap-1"><i data-lucide="settings" class="w-3.5 h-3.5"></i> ตั้งค่า Supabase</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="mainApp" class="hidden flex-1 flex flex-col">
+    <header class="no-print bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+      <div class="max-w-[1620px] mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-lg bg-clinical-700 text-white flex items-center justify-center"><i data-lucide="activity" class="w-5 h-5"></i></div>
+          <div>
+            <h1 class="text-base font-bold text-slate-800 leading-tight">ระบบผลตรวจสุขภาพเจ้าหน้าที่ SICU 1</h1>
+            <p class="text-xs text-slate-500">โรงพยาบาลอุดรธานี • <span id="modeBadge" class="font-semibold"></span></p>
+          </div>
+        </div>
+        <nav class="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl">
+          <button onclick="switchTab('onepage')" id="tabBtn-onepage" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5"><i data-lucide="table-2" class="w-3.5 h-3.5"></i> One Page ทั้งตึก</button>
+          <button onclick="switchTab('individual')" id="tabBtn-individual" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5"><i data-lucide="user-check" class="w-3.5 h-3.5"></i> รายบุคคล & สไลด์</button>
+          <button onclick="switchTab('staff')" id="tabBtn-staff" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5"><i data-lucide="users" class="w-3.5 h-3.5"></i> รายชื่อเจ้าหน้าที่</button>
+          <button onclick="switchTab('rules')" id="tabBtn-rules" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5"><i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i> เกณฑ์ผลแล็บรายปี</button>
+          <button onclick="switchTab('import')" id="tabBtn-import" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> นำเข้า Excel</button>
+        </nav>
+        <div class="flex items-center gap-2">
+          <button onclick="refreshAllData()" title="โหลดข้อมูลใหม่" class="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600"><i data-lucide="refresh-cw" class="w-4 h-4"></i></button>
+          <button onclick="handleLogout()" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-red-50 hover:text-red-600 text-xs font-semibold text-slate-600 flex items-center gap-1.5"><i data-lucide="log-out" class="w-3.5 h-3.5"></i> ออกจากระบบ</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-[1620px] w-full mx-auto p-4 print-full">
+
+      <!-- TAB 1: ONE PAGE -->
+      <section id="tab-onepage" class="space-y-4">
+        <div class="no-print bg-white rounded-xl border border-slate-200 p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-2">
+              <label class="text-xs font-semibold text-slate-600">ปี พ.ศ.:</label>
+              <select id="onePageYearSelect" onchange="renderOnePage()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-sm font-bold text-clinical-800 bg-clinical-50 outline-none"></select>
+            </div>
+            <button onclick="jumpToYearRules()" id="activeRuleBadge" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-teal-50 border border-slate-200 text-[11px] font-semibold text-slate-700 flex items-center gap-1.5" title="คลิกเพื่อแก้ไขเกณฑ์ผลแล็บของปีนี้">
+              <i data-lucide="sliders-horizontal" class="w-3 h-3 text-clinical-700"></i><span>เกณฑ์มาตรฐาน</span>
+            </button>
+            <label class="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+              <input type="checkbox" id="showAllStaffToggle" checked onchange="renderOnePage()" class="rounded text-clinical-700" />
+              แสดงทุกคน (รวมคนที่ยังไม่เข้างาน/ยังไม่มีผลปีนี้)
+            </label>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="batchSlideTheme" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 bg-white">
+              <option value="modern">ธีมสไลด์: Modern Executive (ใหม่)</option>
+              <option value="wellness">ธีมสไลด์: Soft Wellness (สบายตา)</option>
+              <option value="classic">ธีมสไลด์: Classic SICU 1 (เดิม)</option>
+            </select>
+            <button onclick="exportAllPPTX()" class="px-3.5 py-1.5 bg-orange-600 hover:bg-orange-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm"><i data-lucide="presentation" class="w-3.5 h-3.5"></i> Export PowerPoint ทั้งตึก</button>
+            <button onclick="exportOnePageCSV()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5"><i data-lucide="download" class="w-3.5 h-3.5"></i> CSV</button>
+            <button onclick="window.print()" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5"><i data-lucide="printer" class="w-3.5 h-3.5"></i> พิมพ์ A4</button>
+          </div>
+        </div>
+
+        <div id="onePageKPIs" class="no-print grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3"></div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm print-full">
+          <div class="text-center mb-3">
+            <h2 class="text-base font-bold text-red-700">ผลการตรวจสุขภาพ เจ้าหน้าที่ไอ.ซี.ยู.ศัลยกรรม 1 โรงพยาบาลอุดรธานี ประจำปี <span id="onePageTitleYear">2568</span></h2>
+            <p class="no-print text-[11px] text-slate-400">คลิกที่ชื่อเพื่อดูกราฟเทียบรายปี • กดปุ่มดินสอ (✏️) ท้ายชื่อเพื่อแก้ไขผลตรวจปีนี้ได้ทันที</p>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="matrix-table" id="onePageMatrixTable">
+              <thead>
+                <tr>
+                  <th rowspan="2" class="w-7">ลำ<br>ดับ</th>
+                  <th rowspan="2" class="min-w-[165px]">รายชื่อ</th>
+                  <th rowspan="2" class="w-8">Bl<br>gr.</th>
+                  <th colspan="5" style="background:#fbcfe8;">BMI</th>
+                  <th rowspan="2" style="background:#fed7aa;"><div class="v-header">รอบเอวเกิน</div></th>
+                  <th colspan="3" style="background:#bae6fd;">ความดันโลหิต</th>
+                  <th rowspan="2"><div class="v-header">โปรตีนในปัสสาวะ</div></th>
+                  <th rowspan="2"><div class="v-header">น้ำตาลในปัสสาวะ</div></th>
+                  <th rowspan="2"><div class="v-header">เม็ดเลือดแดงในปัสสาวะ</div></th>
+                  <th rowspan="2"><div class="v-header">เม็ดเลือดขาวในปัสสาวะ</div></th>
+                  <th rowspan="2"><div class="v-header">อุจจาระพบเลือด</div></th>
+                  <th rowspan="2"><div class="v-header">โลหิตจาง</div></th>
+                  <th rowspan="2"><div class="v-header">การทำงานของตับ</div></th>
+                  <th rowspan="2"><div class="v-header">GFR ผิดปกติ</div></th>
+                  <th rowspan="2"><div class="v-header">Cholesterol</div></th>
+                  <th rowspan="2"><div class="v-header">Triglyceride</div></th>
+                  <th rowspan="2"><div class="v-header">Uric acid สูงกว่าปกติ</div></th>
+                  <th rowspan="2"><div class="v-header">X-ray ผิดปกติ</div></th>
+                  <th colspan="3" style="background:#e2e8f0;">การดูแลตนเอง</th>
+                  <th rowspan="2" class="min-w-[78px]">โรคเรื้อรัง</th>
+                  <th rowspan="2" class="min-w-[65px]">ภาวะ<br>สุขภาพ</th>
+                </tr>
+                <tr>
+                  <th style="background:#ffffff;">ปกติ</th>
+                  <th style="background:#fef08a;">ผอม</th>
+                  <th style="background:#fde4c8;">ท้วม</th>
+                  <th style="background:#ea7c17; color:#111;">อ้วน</th>
+                  <th style="background:#ef2323; color:#fff;">อ้วน<br>มาก</th>
+                  <th style="background:#fef9c3;">ต่ำ</th>
+                  <th style="background:#fde4c8;">เสี่ยง</th>
+                  <th style="background:#ef2323; color:#fff;">สูง</th>
+                  <th><div class="v-header" style="height:70px;">ออกกำลังกาย</div></th>
+                  <th><div class="v-header" style="height:70px;">สูบบุหรี่</div></th>
+                  <th><div class="v-header" style="height:70px;">ดื่มแอลกอฮอล์</div></th>
+                </tr>
+              </thead>
+              <tbody id="onePageMatrixBody"></tbody>
+              <tfoot id="onePageMatrixFoot"></tfoot>
+            </table>
+          </div>
+          <div class="mt-3 flex flex-wrap items-center justify-center gap-6 text-xs text-slate-700">
+            <div class="flex items-center gap-1.5"><span class="inline-block w-5 h-4 border border-slate-700 lvl-1"></span> ผิดปกติเล็กน้อย</div>
+            <div class="flex items-center gap-1.5"><span class="inline-block w-5 h-4 border border-slate-700 lvl-2"></span> ผิดปกติปานกลาง</div>
+            <div class="flex items-center gap-1.5"><span class="inline-block w-5 h-4 border border-slate-700 lvl-3"></span> ผิดปกติมาก</div>
+            <div class="no-print flex items-center gap-1.5 text-slate-500"><span class="inline-block w-5 h-4 border border-slate-300 bg-slate-100"></span> ยังไม่เข้างานปีนั้น</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: INDIVIDUAL & SLIDE STUDIO -->
+      <section id="tab-individual" class="hidden space-y-4">
+        <div class="no-print bg-white rounded-xl border border-slate-200 p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <label class="text-xs font-semibold text-slate-600">เจ้าหน้าที่:</label>
+            <select id="individualStaffSelect" onchange="renderIndividual()" class="min-w-[230px] px-3 py-1.5 rounded-lg border border-slate-300 text-sm font-semibold text-slate-800 outline-none"></select>
+            <label class="text-xs font-semibold text-slate-600 ml-1">แสดงย้อนหลัง:</label>
+            <select id="individualYearsCount" onchange="renderIndividual()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700">
+              <option value="4" selected>4 ปีล่าสุด</option>
+              <option value="6">6 ปีล่าสุด</option>
+              <option value="99">ทุกปีที่มีข้อมูล</option>
+            </select>
+            <label class="text-xs font-semibold text-slate-600 ml-1">รูปแบบสไลด์:</label>
+            <select id="individualSlideTheme" onchange="renderIndividual()" class="px-2.5 py-1.5 rounded-lg border border-teal-300 bg-teal-50/60 text-xs font-bold text-clinical-800">
+              <option value="modern">1. Modern Executive (สะอาด ทันสมัย แนะนำ)</option>
+              <option value="wellness">2. Soft Wellness (มินิมอล สบายตา)</option>
+              <option value="classic">3. Classic SICU 1 (ฟอร์มเดิม)</option>
+            </select>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="openEditLatestForCurrent()" class="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-xs font-bold flex items-center gap-1.5"><i data-lucide="pencil" class="w-3.5 h-3.5"></i> แก้ไขผลตรวจปีล่าสุด</button>
+            <button onclick="openAddNewYearForCurrent()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-lg text-xs font-semibold flex items-center gap-1.5"><i data-lucide="plus" class="w-3.5 h-3.5"></i> เพิ่มปีใหม่</button>
+            <button onclick="autoGenerateAdviceForCurrent()" class="px-3 py-1.5 bg-teal-50 hover:bg-teal-100 text-clinical-800 border border-teal-200 rounded-lg text-xs font-semibold flex items-center gap-1.5"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i> ร่างคำแนะนำอัตโนมัติ</button>
+            <button onclick="exportCurrentPersonPPTX()" class="px-3.5 py-1.5 bg-orange-600 hover:bg-orange-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm"><i data-lucide="presentation" class="w-3.5 h-3.5"></i> Export PowerPoint คนนี้</button>
+          </div>
+        </div>
+
+        <div id="indAnomalyAlert" class="hidden no-print bg-amber-50 border border-amber-300 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+          <div class="flex items-center gap-2"><i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0"></i><span id="indAnomalyText"></span></div>
+          <button id="indAnomalyFixBtn" class="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold">เปิดหน้าแก้ไขทันที</button>
+        </div>
+
+        <div id="individualEmptyState" class="hidden bg-white rounded-xl border border-slate-200 p-10 text-center text-slate-500">ยังไม่มีข้อมูลเจ้าหน้าที่ กรุณานำเข้าไฟล์ Excel หรือเพิ่มข้อมูลก่อน</div>
+
+        <div id="individualContent" class="rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5 transition-colors bg-white">
+          <div id="indHeaderBlock" class="rounded-xl p-4 transition-colors">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+              <div class="lg:col-span-5 flex items-center gap-4">
+                <div id="indAvatar" class="w-20 h-20 rounded-full bg-slate-200 border-4 border-white shadow-md flex items-center justify-center text-2xl font-bold text-clinical-800 shrink-0 overflow-hidden"></div>
+                <div class="flex-1 space-y-1.5">
+                  <div id="indNamePlate" class="rounded-lg px-3 py-1.5">
+                    <div id="indFullName" class="text-lg font-bold leading-snug">-</div>
+                    <div id="indSubInfo" class="text-xs opacity-90">-</div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span id="indBloodBadge" class="px-3 py-1 rounded-md font-bold text-xs shadow-sm">Group -</span>
+                    <span id="indTenureBadge" class="px-2.5 py-1 rounded-md font-semibold text-[11px] bg-white/80 text-slate-700 border border-slate-200"></span>
+                    <span id="indChronicBadge" class="hidden px-2.5 py-1 rounded-md font-semibold text-[11px] bg-red-100 text-red-700 border border-red-200"></span>
+                  </div>
+                </div>
+              </div>
+              <div class="lg:col-span-7 overflow-x-auto">
+                <table class="w-full text-sm border-collapse bg-white rounded-lg overflow-hidden shadow-sm">
+                  <thead><tr id="indBasicHead"></tr></thead>
+                  <tbody id="indBasicBody" class="divide-y divide-slate-200"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div id="indKpiStrip" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5"></div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div class="border border-slate-200 rounded-xl p-3.5 bg-white">
+              <div class="flex items-center justify-between mb-2"><h3 class="font-bold text-sm text-slate-800">ไขมันในเลือด</h3><span id="refHintLipid" class="text-[10px] text-slate-400"></span></div>
+              <div class="h-44"><canvas id="chartLipid"></canvas></div>
+              <div id="tableLipid" class="mt-2 overflow-x-auto"></div>
+            </div>
+            <div class="border border-slate-200 rounded-xl p-3.5 bg-white">
+              <div class="flex items-center justify-between mb-2"><h3 class="font-bold text-sm text-slate-800">การทำงานของไต</h3><span id="refHintKidney" class="text-[10px] text-slate-400"></span></div>
+              <div class="h-44"><canvas id="chartKidney"></canvas></div>
+              <div id="tableKidney" class="mt-2 overflow-x-auto"></div>
+            </div>
+            <div class="border border-slate-200 rounded-xl p-3.5 bg-white">
+              <div class="flex items-center justify-between mb-2"><h3 class="font-bold text-sm text-slate-800">การทำงานของตับ</h3><span id="refHintLiver" class="text-[10px] text-slate-400"></span></div>
+              <div class="h-44"><canvas id="chartLiver"></canvas></div>
+              <div id="tableLiver" class="mt-2 overflow-x-auto"></div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div id="indProbBox" class="lg:col-span-5 rounded-xl p-4 shadow-sm flex flex-col">
+              <div class="flex items-center justify-between mb-2"><h4 class="font-bold text-sm">ประเด็นสุขภาพที่ต้องติดตาม</h4><span class="text-[11px] opacity-75">แก้ไขได้</span></div>
+              <textarea id="indProblemsText" rows="5" class="w-full flex-1 rounded-lg p-2.5 text-sm border focus:outline-none focus:ring-2"></textarea>
+            </div>
+            <div id="indAdvBox" class="lg:col-span-7 rounded-xl p-4 shadow-sm flex flex-col">
+              <div class="flex items-center justify-between mb-2">
+                <h4 class="font-bold text-sm">แผนการดูแลตนเอง / การปฏิบัติตัว</h4>
+                <button onclick="saveIndividualNotes()" class="no-print px-3 py-1 bg-white text-slate-800 hover:bg-slate-100 rounded-lg text-xs font-bold shadow-sm border border-slate-200 flex items-center gap-1"><i data-lucide="save" class="w-3.5 h-3.5 text-clinical-700"></i> บันทึกคำแนะนำ</button>
+              </div>
+              <textarea id="indAdviceText" rows="5" class="w-full flex-1 rounded-lg p-2.5 text-sm border focus:outline-none focus:ring-2"></textarea>
+            </div>
+          </div>
+
+          <details class="border border-slate-200 rounded-xl p-3.5 bg-slate-50" open>
+            <summary class="cursor-pointer font-bold text-sm text-slate-700 flex items-center gap-2"><i data-lucide="flask-conical" class="w-4 h-4 text-clinical-700"></i> ตารางผลตรวจละเอียดทุกปี (กดปุ่ม ✏️ ที่หัวปี พ.ศ. เพื่อแก้ไขค่าที่ลงผิดได้ทุกช่อง)</summary>
+            <div id="indFullLabTable" class="mt-3 overflow-x-auto"></div>
+          </details>
+        </div>
+      </section>
+
+      <!-- TAB 3: STAFF MANAGEMENT -->
+      <section id="tab-staff" class="hidden space-y-4">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <h3 class="font-bold text-sm text-slate-800 flex items-center gap-1.5"><i data-lucide="users" class="w-4 h-4 text-clinical-700"></i> รายชื่อเจ้าหน้าที่ในฐานข้อมูล (<span id="staffTotalBadge">0</span> คน)</h3>
+              <button onclick="resetStaffForm()" class="px-3 py-1 bg-clinical-700 text-white rounded-lg text-xs font-bold hover:bg-clinical-800">+ เพิ่มคนใหม่</button>
+            </div>
+            <div class="overflow-x-auto max-h-[560px]">
+              <table class="w-full text-xs border-collapse text-left">
+                <thead class="bg-slate-100 sticky top-0">
+                  <tr>
+                    <th class="p-2 border-b text-center w-10">#</th>
+                    <th class="p-2 border-b">ชื่อ-นามสกุล</th>
+                    <th class="p-2 border-b">HN</th>
+                    <th class="p-2 border-b text-center">เริ่มปี</th>
+                    <th class="p-2 border-b text-center">มีข้อมูล</th>
+                    <th class="p-2 border-b text-center">สถานะ</th>
+                    <th class="p-2 border-b text-center">จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody id="staffManageTableBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <h3 id="staffFormHeading" class="font-bold text-sm text-slate-800">เพิ่ม / แก้ไขข้อมูลเจ้าหน้าที่</h3>
+              <button onclick="resetStaffForm()" class="text-xs text-slate-500 hover:underline">ล้างฟอร์ม</button>
+            </div>
+            <form id="staffForm" onsubmit="saveStaffProfile(event)" class="grid grid-cols-2 gap-2.5 text-xs">
+              <input type="hidden" id="sf_id" />
+              <div><label class="font-semibold text-slate-600">HN *</label><input id="sf_hn" required class="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg" placeholder="558923" /></div>
+              <div><label class="font-semibold text-slate-600">ชื่อเล่น</label><input id="sf_nickname" class="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg" placeholder="อัม" /></div>
+              <div class="col-span-2"><label class="font-semibold text-slate-600">ชื่อ-นามสกุล (รวมคำนำหน้า) *</label><input id="sf_full_name" required class="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg" /></div>
+              <div class="col-span-2"><label class="font-semibold text-slate-600">ตำแหน่ง</label><input id="sf_position" class="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg" /></div>
+              <div><label class="font-semibold text-slate-600">เพศ</label><select id="sf_gender" class="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg"><option value="หญิง">หญิง</option><option value="ชาย">ชาย</option></select></div>
+              <div><label class="font-semibold text-slate-600">กรุ๊ปเลือด</label><select id="sf_blood" class="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg"><option value="">ไม่ระบุ</option><option value="A">A</option><option value="B">B</option><option value="O">O</option><option value="AB">AB</option></select></div>
+              <div><label class="font-semibold text-slate-600">ส่วนสูง (ซม.)</label><input id="sf_height" type="number" step="0.1" class="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg" /></div>
+              <div><label class="font-semibold text-slate-600">ปี พ.ศ. ที่เริ่มปฏิบัติงาน</label><input id="sf_start_year" type="number" class="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg" placeholder="2561 / 2567" /></div>
+              <div><label class="font-semibold text-slate-600">ลำดับในตาราง One Page</label><input id="sf_sort" type="number" class="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg" value="99" /></div>
+              <div><label class="font-semibold text-slate-600">สถานะปฏิบัติงาน</label><select id="sf_active" class="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg"><option value="true">ปฏิบัติงานอยู่</option><option value="false">ย้าย/ลาออก (ซ่อน)</option></select></div>
+              <div class="col-span-2"><label class="font-semibold text-slate-600">โรคประจำตัว / โรคเรื้อรัง</label><input id="sf_chronic" class="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg" /></div>
+              <div><label class="font-semibold text-slate-600">ภาวะสุขภาพพิเศษ</label><input id="sf_status" class="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg" placeholder="เช่น ตั้งครรภ์" /></div>
+              <div><label class="font-semibold text-slate-600">ลิงก์รูปโปรไฟล์</label><input id="sf_photo" class="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg" placeholder="https://..." /></div>
+              <div class="col-span-2 pt-2"><button type="submit" class="w-full py-2.5 bg-clinical-700 hover:bg-clinical-800 text-white font-bold rounded-lg">บันทึกข้อมูลเจ้าหน้าที่</button></div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: YEARLY LAB REFERENCE RANGES -->
+      <section id="tab-rules" class="hidden space-y-4">
+        <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+          <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <h2 class="text-base font-bold text-slate-800 flex items-center gap-2"><i data-lucide="sliders-horizontal" class="w-5 h-5 text-clinical-700"></i> ตั้งค่าเกณฑ์อ้างอิงผล Lab แยกตามปี พ.ศ.</h2>
+              <p class="text-xs text-slate-500 mt-1">หากปีไหนเปลี่ยนเครื่องตรวจใหม่แล้วค่าปกติเปลี่ยน ให้ตั้งเกณฑ์ของปีนั้นแยกไว้โดยไม่กระทบผลปีเก่า</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="text-xs font-semibold text-slate-600">เลือก/สร้างปี พ.ศ.:</label>
+              <input id="ruleYearInput" type="number" value="2568" onchange="loadRulesFormForYear()" class="w-24 px-2.5 py-1.5 rounded-lg border border-slate-300 text-sm font-bold text-center text-clinical-800" />
+              <button onclick="loadRulesFormForYear()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-semibold">โหลดปีนี้</button>
+              <button onclick="copyRulesFromPreviousYear()" class="px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded-lg text-xs font-semibold">คัดลอกจากปีก่อนหน้า</button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="text-slate-500 font-semibold">ปีที่ตั้งเกณฑ์ไว้แล้ว:</span>
+            <div id="savedRuleYearsChips" class="flex flex-wrap gap-1.5"></div>
+          </div>
+
+          <form id="rulesForm" onsubmit="saveLabRules(event)" class="space-y-4 text-xs">
+            <div>
+              <label class="font-bold text-slate-700">หมายเหตุเครื่องตรวจ / แหล่งอ้างอิงประจำปีนี้</label>
+              <input id="rule_machine_note" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg" placeholder="เช่น เปลี่ยนเครื่องตรวจเคมีคลินิกใหม่ปี 2569 ปรับเกณฑ์ SGOT/SGPT < 40" />
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2">
+                <div class="font-bold text-clinical-800 border-b pb-1">1. BMI & รอบเอว</div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div><label>ผอม (&lt;)</label><input id="rl_bmi_under" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>ท้วม (≥ สีอ่อน)</label><input id="rl_bmi_over" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>อ้วน (≥ สีส้ม)</label><input id="rl_bmi_obese1" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>อ้วนมาก (≥ สีแดง)</label><input id="rl_bmi_obese2" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>รอบเอวหญิงเกิน (&gt;)</label><input id="rl_waist_f" type="number" step="0.5" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>รอบเอวชายเกิน (&gt;)</label><input id="rl_waist_m" type="number" step="0.5" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                </div>
+              </div>
+              <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2">
+                <div class="font-bold text-clinical-800 border-b pb-1">2. ความดันโลหิต (mmHg)</div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div><label>ตัวบนต่ำ (&lt;)</label><input id="rl_bp_sys_low" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>ตัวล่างต่ำ (&lt;)</label><input id="rl_bp_dia_low" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>ตัวบนเสี่ยง (≥)</label><input id="rl_bp_sys_risk" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>ตัวล่างเสี่ยง (≥)</label><input id="rl_bp_dia_risk" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>ตัวบนสูง (≥ แดง)</label><input id="rl_bp_sys_high" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>ตัวล่างสูง (≥ แดง)</label><input id="rl_bp_dia_high" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                </div>
+              </div>
+              <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2">
+                <div class="font-bold text-clinical-800 border-b pb-1">3. โลหิตจาง & น้ำตาล</div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div><label>Hb หญิงต่ำ (&lt;)</label><input id="rl_hb_f" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>Hb ชายต่ำ (&lt;)</label><input id="rl_hb_m" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>Hct หญิงต่ำ (&lt;)</label><input id="rl_hct_f" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>Hct ชายต่ำ (&lt;)</label><input id="rl_hct_m" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>FBS เสี่ยง (≥)</label><input id="rl_fbs_risk" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>FBS สูง (≥ แดง)</label><input id="rl_fbs_high" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                </div>
+              </div>
+              <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2">
+                <div class="font-bold text-clinical-800 border-b pb-1">4. ไขมันในเลือด (mg%)</div>
+                <div class="grid grid-cols-3 gap-2">
+                  <div><label>Chol เล็กน้อย</label><input id="rl_chol_lvl1" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>Chol กลาง</label><input id="rl_chol_lvl2" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>Chol มาก</label><input id="rl_chol_lvl3" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>TG เล็กน้อย</label><input id="rl_tg_lvl1" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>TG กลาง</label><input id="rl_tg_lvl2" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>TG มาก</label><input id="rl_tg_lvl3" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                </div>
+              </div>
+              <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2">
+                <div class="font-bold text-clinical-800 border-b pb-1">5. ตับ & ไต</div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div><label>SGOT กลาง (≥)</label><input id="rl_sgot_lvl2" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>SGOT มาก (≥)</label><input id="rl_sgot_lvl3" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>SGPT กลาง (≥)</label><input id="rl_sgpt_lvl2" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>SGPT มาก (≥)</label><input id="rl_sgpt_lvl3" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>GFR ผิดปกติ (&lt;)</label><input id="rl_gfr_lvl2" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>GFR ต่ำมาก (&lt;)</label><input id="rl_gfr_lvl3" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                </div>
+              </div>
+              <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2">
+                <div class="font-bold text-clinical-800 border-b pb-1">6. กรดยูริก & ปัสสาวะ</div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div><label>Uric หญิงสูง (&gt;)</label><input id="rl_uric_f" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>Uric ชายสูง (&gt;)</label><input id="rl_uric_m" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>Uric สูงมาก (≥)</label><input id="rl_uric_lvl3" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>Alk. Phos สูง (&gt;)</label><input id="rl_alp_high" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>UA RBC เกิน (&gt;)</label><input id="rl_ua_rbc_max" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                  <div><label>UA WBC เกิน (&gt;)</label><input id="rl_ua_wbc_max" type="number" class="w-full mt-0.5 px-2 py-1 border rounded bg-white" /></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" onclick="resetRulesToDefault()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 font-semibold hover:bg-slate-50">คืนค่าเริ่มต้น</button>
+              <button type="submit" class="px-5 py-2 rounded-lg bg-clinical-700 hover:bg-clinical-800 text-white font-bold shadow-sm flex items-center gap-1.5"><i data-lucide="save" class="w-4 h-4"></i> บันทึกเกณฑ์ประจำปีนี้</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- TAB 5: EXCEL IMPORTER -->
+      <section id="tab-import" class="hidden space-y-4">
+        <div class="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-800 flex items-center gap-2"><i data-lucide="file-up" class="w-5 h-5 text-clinical-700"></i> นำเข้าไฟล์ Excel เดิม (รูปแบบ 1 คน = 1 ชีต)</h2>
+            <p class="text-xs text-slate-500 mt-1">ตั้งปีเริ่มปฏิบัติงานให้อัตโนมัติ, แยกชื่อ-ตำแหน่งที่ติดกัน, ข้ามชีตว่าง/ปีซ้ำ และแก้ทศนิยม Sp.gr. ที่ลงผิดได้ทันที</p>
+          </div>
+          <label class="flex items-center gap-2 text-xs text-slate-700 bg-teal-50/70 border border-teal-200 rounded-lg px-3.5 py-2.5 cursor-pointer">
+            <input type="checkbox" id="autoFixSpgrCheckbox" checked class="rounded text-clinical-700" />
+            <span><strong>แก้ทศนิยมค่า Sp.gr. ที่พิมพ์พลาดอัตโนมัติ</strong> (เช่น <code>10.26 → 1.026</code> หรือ <code>10.15 → 1.015</code>)</span>
+          </label>
+          <label class="block border-2 border-dashed border-clinical-600/40 hover:border-clinical-600 bg-clinical-50/40 rounded-xl p-8 text-center cursor-pointer transition">
+            <input type="file" id="excelFileInput" accept=".xlsx,.xls" onchange="handleExcelUpload(event)" class="hidden" />
+            <i data-lucide="upload-cloud" class="w-10 h-10 text-clinical-700 mx-auto mb-2"></i>
+            <div class="text-sm font-bold text-slate-700">คลิกเพื่อเลือกไฟล์ Excel (.xlsx)</div>
+            <div class="text-xs text-slate-500 mt-1">ระบบจะแสดงตัวอย่างตรวจสอบก่อนบันทึกลงฐานข้อมูล</div>
+          </label>
+
+          <div id="importPreviewBox" class="hidden space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="p-3.5 rounded-xl bg-teal-50 border border-teal-200"><div class="text-xs text-teal-700">พบเจ้าหน้าที่ทั้งหมด</div><div id="impStaffCount" class="text-2xl font-bold text-teal-900">0</div></div>
+              <div class="p-3.5 rounded-xl bg-sky-50 border border-sky-200"><div class="text-xs text-sky-700">พบรายการผลตรวจรายปี</div><div id="impRecordCount" class="text-2xl font-bold text-sky-900">0</div></div>
+              <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200"><div class="text-xs text-amber-700">จุดสังเกต / แก้ไขอัตโนมัติ</div><div id="impAnomalyCount" class="text-2xl font-bold text-amber-900">0</div></div>
+            </div>
+            <div id="impAnomaliesPanel" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-3.5 text-xs text-amber-900 space-y-1">
+              <div class="font-bold flex items-center gap-1.5"><i data-lucide="alert-triangle" class="w-4 h-4"></i> รายการที่ระบบตรวจพบ:</div>
+              <ul id="impAnomaliesList" class="list-disc pl-5 space-y-0.5 max-h-40 overflow-y-auto"></ul>
+            </div>
+            <div class="overflow-x-auto max-h-72 border border-slate-200 rounded-xl">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead class="bg-slate-100 sticky top-0">
+                  <tr><th class="p-2 border-b">ชีต</th><th class="p-2 border-b">HN</th><th class="p-2 border-b">ชื่อ-นามสกุล</th><th class="p-2 border-b">ตำแหน่ง</th><th class="p-2 border-b text-center">กรุ๊ปเลือด</th><th class="p-2 border-b text-center">เริ่มปี</th><th class="p-2 border-b">ปี พ.ศ. ที่มีข้อมูล</th></tr>
+                </thead>
+                <tbody id="impPreviewBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+            <div class="flex justify-end gap-2">
+              <button onclick="cancelImport()" class="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-600 hover:bg-slate-50">ยกเลิก</button>
+              <button id="btnConfirmImport" onclick="confirmImportData()" class="px-5 py-2 rounded-lg bg-clinical-700 hover:bg-clinical-800 text-white text-xs font-bold shadow-sm flex items-center gap-1.5"><i data-lucide="database-zap" class="w-4 h-4"></i> ยืนยันนำเข้าข้อมูลทั้งหมด</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- QUICK-EDIT RECORD MODAL (ALL 40+ FIELDS) -->
+  <div id="recordModal" class="hidden fixed inset-0 bg-black/55 z-50 flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-5 py-3.5 bg-clinical-800 text-white flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="font-bold text-base flex items-center gap-2"><i data-lucide="file-pen-line" class="w-4 h-4"></i> แก้ไข / บันทึกผลตรวจสุขภาพรายปี</h3>
+          <p id="rmStaffSubtitle" class="text-xs text-teal-100">-</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="text-xs text-teal-100">ปี พ.ศ.:</label>
+          <input id="rmYearInput" type="number" onchange="reloadRecordModalYear()" class="w-20 px-2 py-1 rounded text-sm font-bold text-center text-slate-900 bg-white" />
+          <button onclick="closeRecordModal()" class="p-1 rounded-lg hover:bg-white/15"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+      </div>
+
+      <form id="modalRecordForm" onsubmit="saveModalRecord(event)" class="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+        <input type="hidden" id="rmStaffId" /><input type="hidden" id="rmRecordId" />
+        <div class="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-[11px] text-slate-600 flex items-center justify-between">
+          <span id="rmRuleHintText">-</span><span id="rmRecordStatusBadge" class="font-bold"></span>
+        </div>
+
+        <div class="space-y-2">
+          <div class="font-bold text-clinical-800 border-b pb-1">1. ข้อมูลร่างกาย ความดันโลหิต และการดูแลตนเอง</div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div><label class="font-semibold text-slate-600">น้ำหนัก (กก.)</label><input id="m_weight" type="number" step="0.1" oninput="calcModalBMI()" class="w-full mt-0.5 px-2.5 py-1.5 border rounded-lg" /></div>
+            <div><label class="font-semibold text-slate-600">BMI (คำนวณอัตโนมัติ)</label><input id="m_bmi" type="number" step="0.01" class="w-full mt-0.5 px-2.5 py-1.5 border rounded-lg bg-slate-50" /></div>
+            <div><label class="font-semibold text-slate-600">รอบเอว (ซม.)</label><input id="m_waist" type="number" step="0.1" class="w-full mt-0.5 px-2.5 py-1.5 border rounded-lg" /></div>
+            <div><label class="font-semibold text-slate-600">ความดัน (120/80)</label><input id="m_bp" class="w-full mt-0.5 px-2.5 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">ความเครียด</label><input id="m_stress" class="w-full mt-0.5 px-2.5 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">CXR</label><input id="m_cxr" class="w-full mt-0.5 px-2.5 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">ออกกำลังกาย</label><input id="m_exercise" class="w-full mt-0.5 px-2.5 py-1.5 border rounded-lg" placeholder="เดิน / วิ่ง / ×" /></div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <div><label class="text-slate-600">บุหรี่</label><select id="m_smoking" class="w-full mt-0.5 px-1.5 py-1.5 border rounded-lg"><option value="ไม่สูบ">ไม่สูบ</option><option value="สูบ">สูบ</option></select></div>
+              <div><label class="text-slate-600">สุรา</label><select id="m_alcohol" class="w-full mt-0.5 px-1.5 py-1.5 border rounded-lg"><option value="ไม่ดื่ม">ไม่ดื่ม</option><option value="ดื่ม">ดื่ม</option></select></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="font-bold text-clinical-800 border-b pb-1">2. น้ำตาล ไขมัน ยูริก ไต และตับ</div>
+          <div class="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
+            <div><label class="text-slate-600">FBS</label><input id="m_fbs" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">Chol.</label><input id="m_chol" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">TG</label><input id="m_tg" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">LDL</label><input id="m_ldl" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">HDL</label><input id="m_hdl" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">Uric acid</label><input id="m_uric" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">BUN</label><input id="m_bun" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">Cr.</label><input id="m_cr" type="number" step="0.01" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">GFR</label><input id="m_gfr" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">SGOT</label><input id="m_sgot" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">SGPT</label><input id="m_sgpt" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">Alk. phos</label><input id="m_alp" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="font-bold text-clinical-800 border-b pb-1">3. ความสมบูรณ์ของเม็ดเลือด (CBC)</div>
+          <div class="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+            <div><label class="text-slate-600">Hb</label><input id="m_hb" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">Hct</label><input id="m_hct" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">WBC</label><input id="m_wbc" type="number" step="1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">Platelet</label><input id="m_plt" type="number" step="1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">MCV</label><input id="m_mcv" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">RDW</label><input id="m_rdw" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">PMN (%)</label><input id="m_pmn" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">Lymph (%)</label><input id="m_lymph" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">Mono (%)</label><input id="m_mono" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">Eos (%)</label><input id="m_eos" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">Baso (%)</label><input id="m_baso" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="font-bold text-clinical-800 border-b pb-1">4. ปัสสาวะ (UA) และรายการตรวจอื่นๆ</div>
+          <div class="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
+            <div><label class="text-slate-600">pH</label><input id="m_ua_ph" type="number" step="0.1" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">Sp.gr.</label><input id="m_ua_spgr" type="number" step="0.001" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">Protein</label><input id="m_ua_protein" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">Sugar</label><input id="m_ua_sugar" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">RBC</label><input id="m_ua_rbc" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div><label class="text-slate-600">WBC</label><input id="m_ua_wbc" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div class="sm:col-span-2"><label class="text-slate-600">อุจจาระ (Stool)</label><input id="m_stool" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div class="sm:col-span-2"><label class="text-slate-600">มะเร็งปากมดลูก (Pap)</label><input id="m_pap" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+            <div class="sm:col-span-2"><label class="text-slate-600">ตรวจเต้านม</label><input id="m_breast" class="w-full mt-0.5 px-2 py-1.5 border rounded-lg" /></div>
+          </div>
+        </div>
+
+        <div><label class="font-bold text-slate-700">ความเห็นของแพทย์</label><input id="m_doctor_note" class="w-full mt-1 px-3 py-1.5 border rounded-lg" /></div>
+
+        <div class="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <button type="button" id="btnDeleteModalRecord" onclick="deleteModalRecord()" class="hidden px-3.5 py-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold flex items-center gap-1.5"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i> ลบผลตรวจปีนี้</button>
+          <div class="flex items-center gap-2 ml-auto">
+            <button type="button" onclick="closeRecordModal()" class="px-4 py-2 rounded-lg border border-slate-300 font-semibold text-slate-600 hover:bg-slate-50">ยกเลิก</button>
+            <button type="submit" class="px-5 py-2 rounded-lg bg-clinical-700 hover:bg-clinical-800 text-white font-bold shadow-sm flex items-center gap-1.5"><i data-lucide="save" class="w-4 h-4"></i> บันทึกการแก้ไข</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- SUPABASE CONFIG MODAL -->
+  <div id="configModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl space-y-3.5">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-sm text-slate-800">ตั้งค่าการเชื่อมต่อ Supabase</h3>
+        <button onclick="closeConfigModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <p class="text-xs text-slate-500">นำ Project URL และ anon public key จาก Supabase → Project Settings → API มาวาง</p>
+      <div class="space-y-2.5 text-xs">
+        <div><label class="font-semibold text-slate-600">Supabase Project URL</label><input id="cfgUrl" class="w-full mt-0.5 px-3 py-2 border border-slate-300 rounded-lg" placeholder="https://xxxxx.supabase.co" /></div>
+        <div><label class="font-semibold text-slate-600">Supabase Anon Key</label><textarea id="cfgKey" rows="3" class="w-full mt-0.5 px-3 py-2 border border-slate-300 rounded-lg font-mono text-[11px]" placeholder="eyJhbGciOi..."></textarea></div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeConfigModal()" class="px-3.5 py-1.5 rounded-lg border text-xs font-semibold">ปิด</button>
+        <button onclick="saveConfig()" class="px-4 py-1.5 rounded-lg bg-clinical-700 text-white text-xs font-bold">บันทึกการตั้งค่า</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="fixed bottom-4 right-4 z-50 hidden px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold text-white bg-slate-800"></div>
+
+  <script>
+    // 1. ใส่ค่า Supabase URL และ Anon Key ตรงนี้ก่อน Push ขึ้น GitHub/Vercel
+    const DEFAULT_SUPABASE_URL = "https://drkydlpaxfrpvndcrekp.supabase.co/rest/v1/";
+    const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_AQTaoApTVMPrfJXzoeQAcA_QJ16MkdS";
+
+    const DEFAULT_LAB_RULES = {
+      bmi_under: 18.5, bmi_over: 23.0, bmi_obese1: 25.0, bmi_obese2: 30.0,
+      waist_f: 80, waist_m: 90, waist_red_offset: 15,
+      bp_sys_low: 90, bp_dia_low: 60, bp_sys_risk: 120, bp_dia_risk: 80, bp_sys_high: 140, bp_dia_high: 90,
+      hb_f: 12.0, hb_m: 13.0, hct_f: 36.0, hct_m: 40.0,
+      fbs_risk: 100, fbs_high: 126,
+      chol_lvl1: 200, chol_lvl2: 240, chol_lvl3: 280,
+      tg_lvl1: 150, tg_lvl2: 200, tg_lvl3: 500,
+      ldl_high: 130, hdl_f_low: 50, hdl_m_low: 40,
+      uric_f: 6.0, uric_m: 7.0, uric_lvl3: 9.0,
+      gfr_lvl2: 90, gfr_lvl3: 60,
+      sgot_lvl2: 35, sgot_lvl3: 70, sgpt_lvl2: 35, sgpt_lvl3: 70, alp_high: 120,
+      ua_rbc_max: 2, ua_wbc_max: 5
+    };
+
+    const RULE_FIELD_KEYS = [
+      'bmi_under','bmi_over','bmi_obese1','bmi_obese2','waist_f','waist_m',
+      'bp_sys_low','bp_dia_low','bp_sys_risk','bp_dia_risk','bp_sys_high','bp_dia_high',
+      'hb_f','hb_m','hct_f','hct_m','fbs_risk','fbs_high',
+      'chol_lvl1','chol_lvl2','chol_lvl3','tg_lvl1','tg_lvl2','tg_lvl3',
+      'sgot_lvl2','sgot_lvl3','sgpt_lvl2','sgpt_lvl3','gfr_lvl2','gfr_lvl3',
+      'uric_f','uric_m','uric_lvl3','alp_high','ua_rbc_max','ua_wbc_max'
+    ];
+
+    let sbClient = null, isLocalMode = false, staffList = [], healthRecords = [], labRefList = [], pendingImport = null;
+    let chartInstances = { lipid: null, kidney: null, liver: null };
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      lucide.createIcons();
+      initSupabaseClient();
+      updateConfigStatusLabel();
+      if (sbClient) {
+        const { data: { session } } = await sbClient.auth.getSession();
+        if (session) enterSupabaseMode(session.user.email);
+      }
+    });
+
+    function getSupabaseConfig() {
+      return {
+        url: (localStorage.getItem('sicu_health_sb_url') || DEFAULT_SUPABASE_URL).trim(),
+        key: (localStorage.getItem('sicu_health_sb_key') || DEFAULT_SUPABASE_ANON_KEY).trim()
+      };
+    }
+    function initSupabaseClient() {
+      const { url, key } = getSupabaseConfig();
+      sbClient = (url && key && window.supabase) ? window.supabase.createClient(url, key) : null;
+    }
+    function updateConfigStatusLabel() {
+      const { url, key } = getSupabaseConfig();
+      document.getElementById('sbConfigStatus').innerHTML = (url && key)
+        ? `<span class="text-emerald-600 font-semibold">● เชื่อมต่อ Supabase แล้ว</span>`
+        : `<span class="text-amber-600 font-semibold">● ยังไม่ได้ตั้งค่า Supabase URL/Key</span>`;
+    }
+    function openConfigModal() {
+      const { url, key } = getSupabaseConfig();
+      document.getElementById('cfgUrl').value = url;
+      document.getElementById('cfgKey').value = key;
+      document.getElementById('configModal').classList.remove('hidden');
+    }
+    function closeConfigModal() { document.getElementById('configModal').classList.add('hidden'); }
+    function saveConfig() {
+      localStorage.setItem('sicu_health_sb_url', document.getElementById('cfgUrl').value.trim());
+      localStorage.setItem('sicu_health_sb_key', document.getElementById('cfgKey').value.trim());
+      initSupabaseClient(); updateConfigStatusLabel(); closeConfigModal();
+      showToast('บันทึกการตั้งค่า Supabase แล้ว', 'success');
+    }
+    function showToast(msg, type = 'info') {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `fixed bottom-4 right-4 z-50 px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold text-white ${type === 'error' ? 'bg-red-600' : type === 'success' ? 'bg-emerald-600' : 'bg-slate-800'}`;
+      el.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.add('hidden'), 3500);
+    }
+
+    // 2. YEARLY REFERENCE RANGE RESOLVER
+    function getRulesForYear(yearBe) {
+      const yr = Number(yearBe) || 2568;
+      const exact = labRefList.find(x => Number(x.year_be) === yr);
+      if (exact) return { rules: { ...DEFAULT_LAB_RULES, ...(exact.rules || {}) }, sourceYear: exact.year_be, isExact: true, note: exact.machine_note || '' };
+      const priors = labRefList.filter(x => Number(x.year_be) < yr).sort((a, b) => Number(b.year_be) - Number(a.year_be));
+      if (priors.length) return { rules: { ...DEFAULT_LAB_RULES, ...(priors[0].rules || {}) }, sourceYear: priors[0].year_be, isExact: false, note: priors[0].machine_note || '' };
+      if (labRefList.length) {
+        const sorted = [...labRefList].sort((a, b) => Number(a.year_be) - Number(b.year_be));
+        return { rules: { ...DEFAULT_LAB_RULES, ...(sorted[0].rules || {}) }, sourceYear: sorted[0].year_be, isExact: false, note: sorted[0].machine_note || '' };
+      }
+      return { rules: { ...DEFAULT_LAB_RULES }, sourceYear: null, isExact: false, note: 'เกณฑ์มาตรฐานเริ่มต้น' };
+    }
+
+    // 3. AUTH & NAVIGATION
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById('loginError');
+      errBox.classList.add('hidden');
+      if (!sbClient) { errBox.textContent = 'กรุณากด "ตั้งค่า Supabase" ด้านล่างก่อน'; errBox.classList.remove('hidden'); return; }
+      const btn = document.getElementById('btnLogin');
+      btn.disabled = true; btn.textContent = 'กำลังตรวจสอบสิทธิ์...';
+      const { data, error } = await sbClient.auth.signInWithPassword({
+        email: document.getElementById('loginEmail').value.trim(),
+        password: document.getElementById('loginPassword').value
+      });
+      btn.disabled = false; btn.innerHTML = `<i data-lucide="log-in" class="w-4 h-4"></i> เข้าสู่ระบบ Supabase`; lucide.createIcons();
+      if (error) { errBox.textContent = 'เข้าสู่ระบบไม่สำเร็จ: ' + error.message; errBox.classList.remove('hidden'); return; }
+      enterSupabaseMode(data.user.email);
+    });
+
+    async function enterSupabaseMode(email) {
+      isLocalMode = false;
+      document.getElementById('authScreen').classList.add('hidden');
+      document.getElementById('mainApp').classList.remove('hidden');
+      document.getElementById('modeBadge').innerHTML = `<span class="text-emerald-700">Supabase (${email})</span>`;
+      await refreshAllData();
+      switchTab('onepage');
+    }
+    function enterLocalMode() {
+      isLocalMode = true;
+      document.getElementById('authScreen').classList.add('hidden');
+      document.getElementById('mainApp').classList.remove('hidden');
+      document.getElementById('modeBadge').innerHTML = `<span class="text-amber-600">โหมดทดสอบในเครื่อง (Local Only)</span>`;
+      loadLocalStorageData(); populateControls(); renderOnePage();
+      switchTab(staffList.length ? 'onepage' : 'import');
+      showToast('เข้าสู่โหมดทดสอบในเครื่อง พร้อมนำเข้า Excel ได้เลย', 'info');
+    }
+    async function handleLogout() {
+      if (!isLocalMode && sbClient) await sbClient.auth.signOut();
+      document.getElementById('mainApp').classList.add('hidden');
+      document.getElementById('authScreen').classList.remove('hidden');
+    }
+    function switchTab(tabName) {
+      ['onepage', 'individual', 'staff', 'rules', 'import'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== tabName);
+        const btn = document.getElementById('tabBtn-' + t);
+        btn.classList.toggle('bg-white', t === tabName);
+        btn.classList.toggle('text-clinical-800', t === tabName);
+        btn.classList.toggle('shadow-sm', t === tabName);
+        btn.classList.toggle('text-slate-600', t !== tabName);
+      });
+      if (tabName === 'onepage') renderOnePage();
+      if (tabName === 'individual') renderIndividual();
+      if (tabName === 'staff') renderStaffManageTable();
+      if (tabName === 'rules') { renderSavedRuleChips(); loadRulesFormForYear(); }
+      lucide.createIcons();
+    }
+    function jumpToYearRules() {
+      document.getElementById('ruleYearInput').value = document.getElementById('onePageYearSelect').value || 2568;
+      switchTab('rules');
+    }
+
+    // 4. DATA LAYER
+    function loadLocalStorageData() {
+      try {
+        staffList = JSON.parse(localStorage.getItem('sicu_local_staff') || '[]');
+        healthRecords = JSON.parse(localStorage.getItem('sicu_local_records') || '[]');
+        labRefList = JSON.parse(localStorage.getItem('sicu_local_labrefs') || '[]');
+        if (!labRefList.length) labRefList = [{ year_be: 2568, machine_note: 'เกณฑ์มาตรฐานเริ่มต้น รพ.อุดรธานี', rules: { ...DEFAULT_LAB_RULES } }];
+      } catch {
+        staffList = []; healthRecords = [];
+        labRefList = [{ year_be: 2568, machine_note: 'เกณฑ์มาตรฐานเริ่มต้น', rules: { ...DEFAULT_LAB_RULES } }];
+      }
+    }
+    function saveLocalStorageData() {
+      localStorage.setItem('sicu_local_staff', JSON.stringify(staffList));
+      localStorage.setItem('sicu_local_records', JSON.stringify(healthRecords));
+      localStorage.setItem('sicu_local_labrefs', JSON.stringify(labRefList));
+    }
+    async function refreshAllData() {
+      if (isLocalMode) { loadLocalStorageData(); populateControls(); renderOnePage(); renderIndividual(); renderStaffManageTable(); return; }
+      if (!sbClient) return;
+      try {
+        const [sRes, rRes, lRes] = await Promise.all([
+          sbClient.from('staff_profiles').select('*').order('sort_order', { ascending: true }).order('full_name', { ascending: true }),
+          sbClient.from('health_records').select('*').order('year_be', { ascending: true }),
+          sbClient.from('lab_reference_ranges').select('*').order('year_be', { ascending: true })
+        ]);
+        if (sRes.error) throw sRes.error;
+        if (rRes.error) throw rRes.error;
+        staffList = sRes.data || [];
+        healthRecords = rRes.data || [];
+        labRefList = lRes.error ? [] : (lRes.data || []);
+        if (!labRefList.length) labRefList = [{ year_be: 2568, machine_note: 'เกณฑ์มาตรฐานเริ่มต้น', rules: { ...DEFAULT_LAB_RULES } }];
+        populateControls(); renderOnePage(); renderIndividual(); renderStaffManageTable();
+        showToast(`โหลดข้อมูลแล้ว (${staffList.length} คน, ${healthRecords.length} รายการ)`, 'success');
+      } catch (err) { showToast('ดึงข้อมูลล้มเหลว: ' + err.message, 'error'); }
+    }
+    function populateControls() {
+      const years = Array.from(new Set(healthRecords.map(r => Number(r.year_be)).filter(Boolean))).sort((a, b) => b - a);
+      if (!years.length) years.push(2568);
+      const ySel = document.getElementById('onePageYearSelect'), prevY = ySel.value;
+      ySel.innerHTML = years.map(y => `<option value="${y}">ปี พ.ศ. ${y}</option>`).join('');
+      if (prevY && years.includes(Number(prevY))) ySel.value = prevY;
+
+      const iSel = document.getElementById('individualStaffSelect'), prevS = iSel.value;
+      const activeStaff = staffList.filter(s => s.is_active !== false);
+      iSel.innerHTML = activeStaff.map((s, idx) => `<option value="${s.id}">${idx + 1}. ${s.full_name}${s.nickname ? ' (' + s.nickname + ')' : ''}</option>`).join('');
+      if (prevS && activeStaff.some(s => s.id === prevS)) iSel.value = prevS;
+    }
+    function getStaffEarliestYear(staff) {
+      const recs = healthRecords.filter(r => r.staff_id === staff.id).map(r => Number(r.year_be));
+      const minRec = recs.length ? Math.min(...recs) : null;
+      if (staff.start_year_be && minRec) return Math.min(Number(staff.start_year_be), minRec);
+      return staff.start_year_be ? Number(staff.start_year_be) : minRec;
+    }
+
+    // 5. CLINICAL EVALUATION ENGINE (YEAR-SPECIFIC)
+    function parseMaxRange(val) {
+      if (!val) return null;
+      const nums = String(val).match(/\d+(\.\d+)?/g);
+      return nums ? Math.max(...nums.map(Number)) : null;
+    }
+    function evaluateClinical(staff, rec, yearBe) {
+      const { rules } = getRulesForYear(yearBe || rec?.year_be || 2568);
+      const res = {
+        bmiCol: null, bmiVal: null, bmiLvl: 0, waistVal: null, waistLvl: 0, bpCol: null, bpVal: null, bpLvl: 0,
+        uaProtein: null, uaProteinLvl: 0, uaSugar: null, uaSugarLvl: 0, uaRbc: null, uaRbcLvl: 0, uaWbc: null, uaWbcLvl: 0,
+        stool: null, stoolLvl: 0, anemia: null, anemiaLvl: 0, liver: null, liverLvl: 0, gfr: null, gfrLvl: 0,
+        chol: null, cholLvl: 0, tg: null, tgLvl: 0, uric: null, uricLvl: 0, cxr: null, cxrLvl: 0,
+        exercise: null, smoking: null, smokingLvl: 0, alcohol: null, alcoholLvl: 0,
+        chronic: null, chronicLvl: 0, healthStatus: staff.health_status || '', maxRiskLvl: 0, rulesUsed: rules
+      };
+      const isMale = (staff.gender || '').includes('ชาย');
+      const chronicClean = (staff.chronic_disease || '').trim();
+      if (chronicClean && chronicClean !== '-' && chronicClean !== 'ไม่มี') { res.chronic = chronicClean; res.chronicLvl = 3; }
+      if (!rec) { res.maxRiskLvl = res.chronicLvl; return res; }
+
+      if (rec.bmi != null && rec.bmi > 0) {
+        const b = Number(rec.bmi); res.bmiVal = b.toFixed(2).replace(/\.00$/, '');
+        if (b < rules.bmi_under) { res.bmiCol = 'under'; res.bmiLvl = 1; }
+        else if (b < rules.bmi_over) { res.bmiCol = 'normal'; res.bmiLvl = 0; }
+        else if (b < rules.bmi_obese1) { res.bmiCol = 'over'; res.bmiLvl = 1; }
+        else if (b < rules.bmi_obese2) { res.bmiCol = 'obese1'; res.bmiLvl = 2; }
+        else { res.bmiCol = 'obese2'; res.bmiLvl = 3; }
+      }
+      if (rec.waist_cm != null && rec.waist_cm > 0) {
+        const w = Number(rec.waist_cm), cut = isMale ? rules.waist_m : rules.waist_f;
+        if (w > cut) { res.waistVal = w; res.waistLvl = w >= cut + (rules.waist_red_offset || 15) ? 3 : 2; }
+      }
+      if (rec.bp_sys && rec.bp_dia) {
+        const sys = Number(rec.bp_sys), dia = Number(rec.bp_dia), txt = rec.bp_text || `${sys}/${dia}`;
+        if (sys >= rules.bp_sys_high || dia >= rules.bp_dia_high) { res.bpCol = 'high'; res.bpVal = txt; res.bpLvl = 3; }
+        else if (sys >= rules.bp_sys_risk || dia >= rules.bp_dia_risk) { res.bpCol = 'risk'; res.bpVal = txt; res.bpLvl = 1; }
+        else if (sys < rules.bp_sys_low || dia < rules.bp_dia_low) { res.bpCol = 'low'; res.bpVal = txt; res.bpLvl = 1; }
+      }
+      const prot = (rec.ua_protein || '').trim().toLowerCase();
+      if (prot && !['-ve', 'neg', 'negative', '0', '-', 'ปกติ'].includes(prot)) { res.uaProtein = rec.ua_protein.trim(); res.uaProteinLvl = prot.includes('trace') ? 1 : (/(2\+|3\+|4\+)/.test(prot) ? 3 : 2); }
+      const sug = (rec.ua_sugar || '').trim().toLowerCase();
+      if (sug && !['-ve', 'neg', 'negative', '0', '-', 'ปกติ'].includes(sug)) { res.uaSugar = rec.ua_sugar.trim(); res.uaSugarLvl = sug.includes('trace') ? 1 : 2; }
+      const rbcMax = parseMaxRange(rec.ua_rbc);
+      if (rbcMax !== null && rbcMax > rules.ua_rbc_max) { res.uaRbc = rec.ua_rbc.trim(); res.uaRbcLvl = rbcMax >= 10 ? 3 : 2; }
+      const wbcMax = parseMaxRange(rec.ua_wbc);
+      if (wbcMax !== null && wbcMax > rules.ua_wbc_max) { res.uaWbc = rec.ua_wbc.trim(); res.uaWbcLvl = wbcMax >= 20 ? 3 : 2; }
+      const stool = (rec.stool_exam || '').trim().toLowerCase();
+      if (stool && !['ปกติ', 'normal', '-', '-ve', 'neg', 'ไม่ได้ตรวจ'].includes(stool)) { res.stool = rec.stool_exam.trim(); res.stoolLvl = 2; }
+      if (rec.hb != null && rec.hb > 0) {
+        const hbCut = isMale ? rules.hb_m : rules.hb_f;
+        if (rec.hb < hbCut) { res.anemia = rec.hb; res.anemiaLvl = rec.hb < hbCut - 2 ? 2 : 1; }
+      }
+      const sgot = rec.sgot != null ? Number(rec.sgot) : null, sgpt = rec.sgpt != null ? Number(rec.sgpt) : null;
+      if ((sgot !== null && sgot >= rules.sgot_lvl2) || (sgpt !== null && sgpt >= rules.sgpt_lvl2)) {
+        res.liver = `${sgot ?? '-'}/${sgpt ?? '-'}`;
+        res.liverLvl = ((sgot !== null && sgot >= rules.sgot_lvl3) || (sgpt !== null && sgpt >= rules.sgpt_lvl3)) ? 3 : 2;
+      }
+      if (rec.gfr != null && rec.gfr > 0 && rec.gfr < rules.gfr_lvl2) { res.gfr = rec.gfr; res.gfrLvl = rec.gfr < rules.gfr_lvl3 ? 3 : 2; }
+      if (rec.chol != null && rec.chol >= rules.chol_lvl1) { res.chol = rec.chol; res.cholLvl = rec.chol >= rules.chol_lvl3 ? 3 : (rec.chol >= rules.chol_lvl2 ? 2 : 1); }
+      if (rec.tg != null && rec.tg >= rules.tg_lvl1) { res.tg = rec.tg; res.tgLvl = rec.tg >= rules.tg_lvl3 ? 3 : (rec.tg >= rules.tg_lvl2 ? 2 : 1); }
+      const uricCut = isMale ? rules.uric_m : rules.uric_f;
+      if (rec.uric_acid != null && rec.uric_acid > uricCut) { res.uric = rec.uric_acid; res.uricLvl = rec.uric_acid >= rules.uric_lvl3 ? 3 : 2; }
+      const cxr = (rec.cxr || '').trim().toLowerCase();
+      if (cxr && !['ปกติ', 'normal', '-', 'wnl', 'ไม่ได้ตรวจ'].includes(cxr)) { res.cxr = rec.cxr.trim(); res.cxrLvl = 3; }
+      res.exercise = (rec.exercise || '').trim() || '×';
+      const smk = (rec.smoking || '').trim(); if (smk && smk !== 'ไม่สูบ' && smk !== '-') { res.smoking = '/'; res.smokingLvl = 1; }
+      const alc = (rec.alcohol || '').trim(); if (alc && alc !== 'ไม่ดื่ม' && alc !== '-') { res.alcohol = 'ดื่ม'; res.alcoholLvl = 2; }
+
+      res.maxRiskLvl = Math.max(res.bmiLvl, res.waistLvl, res.bpLvl, res.uaProteinLvl, res.uaSugarLvl, res.uaRbcLvl, res.uaWbcLvl, res.stoolLvl, res.anemiaLvl, res.liverLvl, res.gfrLvl, res.cholLvl, res.tgLvl, res.uricLvl, res.cxrLvl, res.chronicLvl);
+      return res;
+    }
+    function lvlClass(lvl) { return lvl === 1 ? 'lvl-1' : (lvl === 2 ? 'lvl-2' : (lvl === 3 ? 'lvl-3' : '')); }
+    function findRecordTypos(rec) {
+      const issues = []; if (!rec) return issues;
+      if (rec.ua_spgr != null && (rec.ua_spgr > 1.06 || rec.ua_spgr < 0.99)) issues.push(`Sp.gr. = ${rec.ua_spgr}`);
+      if (rec.hb != null && (rec.hb > 25 || rec.hb < 4)) issues.push(`Hb = ${rec.hb}`);
+      if (rec.bmi != null && (rec.bmi > 65 || rec.bmi < 10)) issues.push(`BMI = ${rec.bmi}`);
+      if (rec.gfr != null && rec.gfr > 200) issues.push(`GFR = ${rec.gfr}`);
+      return issues;
+    }
+
+    // 6. ONE PAGE RENDERER
+    function getOnePageRows() {
+      const year = Number(document.getElementById('onePageYearSelect').value);
+      const showAll = document.getElementById('showAllStaffToggle').checked;
+      const rows = [];
+      staffList.filter(s => s.is_active !== false).forEach(staff => {
+        const rec = healthRecords.find(r => r.staff_id === staff.id && Number(r.year_be) === year);
+        const startYr = getStaffEarliestYear(staff);
+        const notJoinedYet = !rec && startYr && year < startYr;
+        if (!rec && !showAll) return;
+        rows.push({ staff, rec, notJoinedYet, eval: evaluateClinical(staff, rec, year) });
+      });
+      return { year, rows };
+    }
+    function renderOnePage() {
+      const { year, rows } = getOnePageRows();
+      document.getElementById('onePageTitleYear').textContent = year || '-';
+      const refInfo = getRulesForYear(year);
+      document.getElementById('activeRuleBadge').innerHTML = `<i data-lucide="sliders-horizontal" class="w-3 h-3 text-clinical-700"></i><span>${refInfo.isExact ? `ใช้เกณฑ์ปี ${refInfo.sourceYear}` : (refInfo.sourceYear ? `อิงเกณฑ์ปี ${refInfo.sourceYear}` : 'เกณฑ์มาตรฐาน')}</span>`;
+
+      let checked = 0, eligible = 0, highRisk = 0, cholHigh = 0, bmiOver = 0, bpHigh = 0, waistOver = 0;
+      const c = { bmiNormal:0,bmiUnder:0,bmiOver:0,bmiOb1:0,bmiOb2:0,waist:0,bpLow:0,bpRisk:0,bpHigh:0,prot:0,sug:0,rbc:0,wbc:0,stool:0,anemia:0,liver:0,gfr:0,chol:0,tg:0,uric:0,cxr:0,exercise:0,smoking:0,alcohol:0,chronic:0,status:0 };
+      const tbody = document.getElementById('onePageMatrixBody');
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="29" class="py-8 text-slate-400">ยังไม่มีข้อมูล — ไปที่แท็บ "นำเข้า Excel" หรือ "รายชื่อเจ้าหน้าที่"</td></tr>`;
+        document.getElementById('onePageMatrixFoot').innerHTML = ''; document.getElementById('onePageKPIs').innerHTML = ''; lucide.createIcons(); return;
+      }
+
+      tbody.innerHTML = rows.map((item, idx) => {
+        const { staff, rec, notJoinedYet, eval: ev } = item;
+        if (!notJoinedYet) eligible++;
+        if (rec) checked++;
+        if (ev.maxRiskLvl === 3 && rec) highRisk++;
+        if (ev.chol) { cholHigh++; c.chol++; }
+        if (['over', 'obese1', 'obese2'].includes(ev.bmiCol)) bmiOver++;
+        if (ev.bpCol === 'high') { bpHigh++; c.bpHigh++; }
+        if (ev.waistVal) { waistOver++; c.waist++; }
+        if (ev.bmiCol === 'normal') c.bmiNormal++; if (ev.bmiCol === 'under') c.bmiUnder++; if (ev.bmiCol === 'over') c.bmiOver++; if (ev.bmiCol === 'obese1') c.bmiOb1++; if (ev.bmiCol === 'obese2') c.bmiOb2++;
+        if (ev.bpCol === 'low') c.bpLow++; if (ev.bpCol === 'risk') c.bpRisk++;
+        if (ev.uaProtein) c.prot++; if (ev.uaSugar) c.sug++; if (ev.uaRbc) c.rbc++; if (ev.uaWbc) c.wbc++; if (ev.stool) c.stool++;
+        if (ev.anemia) c.anemia++; if (ev.liver) c.liver++; if (ev.gfr) c.gfr++; if (ev.tg) c.tg++; if (ev.uric) c.uric++; if (ev.cxr) c.cxr++;
+        if (ev.exercise && ev.exercise !== '×') c.exercise++; if (ev.smoking) c.smoking++; if (ev.alcohol) c.alcohol++; if (ev.chronic) c.chronic++; if (ev.healthStatus) c.status++;
+
+        const bgClass = staff.blood_group ? `bg-grp-${staff.blood_group.toUpperCase()}` : 'bg-red-500';
+        const rowBg = notJoinedYet ? 'bg-slate-100/80 text-slate-400' : (!rec ? 'bg-amber-50/40' : '');
+        const idxClass = notJoinedYet ? 'bg-slate-200 text-slate-500' : (!rec ? 'bg-orange-400 text-slate-900 font-bold' : '');
+
+        if (notJoinedYet) {
+          return `<tr class="${rowBg}">
+            <td class="${idxClass}">${idx + 1}</td>
+            <td class="name-cell"><div class="flex items-center justify-between gap-1"><span class="name-link text-slate-500" onclick="jumpToPerson('${staff.id}')">${staff.full_name}</span><button onclick="openRecordModal('${staff.id}', ${year})" class="no-print text-slate-400 hover:text-clinical-700 p-0.5">✏️</button></div></td>
+            <td class="${bgClass}">${staff.blood_group || ''}</td>
+            <td colspan="26" class="text-slate-400 italic text-[11px]">ยังไม่เข้าปฏิบัติงานในปี ${year} (เริ่มข้อมูลปี ${getStaffEarliestYear(staff)})</td>
+          </tr>`;
+        }
+        return `<tr class="${rowBg}">
+          <td class="${idxClass}">${idx + 1}</td>
+          <td class="name-cell"><div class="flex items-center justify-between gap-1"><span class="name-link" onclick="jumpToPerson('${staff.id}')">${staff.full_name}</span><button onclick="openRecordModal('${staff.id}', ${year})" class="no-print text-slate-400 hover:text-amber-600 p-0.5 text-[11px]" title="แก้ไขผลตรวจปี ${year}">✏️</button></div></td>
+          <td class="${bgClass}">${staff.blood_group || ''}</td>
+          <td>${ev.bmiCol === 'normal' ? ev.bmiVal : ''}</td>
+          <td class="${ev.bmiCol === 'under' ? 'lvl-1' : ''}">${ev.bmiCol === 'under' ? ev.bmiVal : ''}</td>
+          <td class="${ev.bmiCol === 'over' ? 'lvl-1' : ''}">${ev.bmiCol === 'over' ? ev.bmiVal : ''}</td>
+          <td class="${ev.bmiCol === 'obese1' ? 'lvl-2' : ''}">${ev.bmiCol === 'obese1' ? ev.bmiVal : ''}</td>
+          <td class="${ev.bmiCol === 'obese2' ? 'lvl-3' : ''}">${ev.bmiCol === 'obese2' ? ev.bmiVal : ''}</td>
+          <td class="${lvlClass(ev.waistLvl)}">${ev.waistVal ?? ''}</td>
+          <td class="${ev.bpCol === 'low' ? 'lvl-1' : ''}">${ev.bpCol === 'low' ? ev.bpVal : ''}</td>
+          <td class="${ev.bpCol === 'risk' ? 'lvl-1' : ''}">${ev.bpCol === 'risk' ? ev.bpVal : ''}</td>
+          <td class="${ev.bpCol === 'high' ? 'lvl-3' : ''}">${ev.bpCol === 'high' ? ev.bpVal : ''}</td>
+          <td class="${lvlClass(ev.uaProteinLvl)}">${ev.uaProtein ?? ''}</td>
+          <td class="${lvlClass(ev.uaSugarLvl)}">${ev.uaSugar ?? ''}</td>
+          <td class="${lvlClass(ev.uaRbcLvl)}">${ev.uaRbc ?? ''}</td>
+          <td class="${lvlClass(ev.uaWbcLvl)}">${ev.uaWbc ?? ''}</td>
+          <td class="${lvlClass(ev.stoolLvl)}">${ev.stool ?? ''}</td>
+          <td class="${lvlClass(ev.anemiaLvl)}">${ev.anemia ?? ''}</td>
+          <td class="${lvlClass(ev.liverLvl)}">${ev.liver ?? ''}</td>
+          <td class="${lvlClass(ev.gfrLvl)}">${ev.gfr ?? ''}</td>
+          <td class="${lvlClass(ev.cholLvl)}">${ev.chol ?? ''}</td>
+          <td class="${lvlClass(ev.tgLvl)}">${ev.tg ?? ''}</td>
+          <td class="${lvlClass(ev.uricLvl)}">${ev.uric ?? ''}</td>
+          <td class="${lvlClass(ev.cxrLvl)}">${ev.cxr ?? ''}</td>
+          <td>${rec ? ev.exercise : ''}</td>
+          <td class="${lvlClass(ev.smokingLvl)}">${ev.smoking ?? ''}</td>
+          <td class="${lvlClass(ev.alcoholLvl)}">${ev.alcohol ?? ''}</td>
+          <td class="${lvlClass(ev.chronicLvl)} text-[10.5px]">${ev.chronic ?? ''}</td>
+          <td>${ev.healthStatus || ''}</td>
+        </tr>`;
+      }).join('');
+
+      document.getElementById('onePageMatrixFoot').innerHTML = `<tr class="bg-slate-200 font-bold text-slate-900">
+        <td colspan="3">สรุป (คน)</td>
+        <td>${c.bmiNormal||''}</td><td>${c.bmiUnder||''}</td><td>${c.bmiOver||''}</td><td>${c.bmiOb1||''}</td><td>${c.bmiOb2||''}</td><td>${c.waist||''}</td>
+        <td>${c.bpLow||''}</td><td>${c.bpRisk||''}</td><td>${c.bpHigh||''}</td><td>${c.prot||''}</td><td>${c.sug||''}</td><td>${c.rbc||''}</td>
+        <td>${c.wbc||''}</td><td>${c.stool||''}</td><td>${c.anemia||''}</td><td>${c.liver||''}</td><td>${c.gfr||''}</td><td>${c.chol||''}</td>
+        <td>${c.tg||''}</td><td>${c.uric||''}</td><td>${c.cxr||''}</td><td>${c.exercise||''}</td><td>${c.smoking||''}</td><td>${c.alcohol||''}</td>
+        <td>${c.chronic||''}</td><td>${c.status||''}</td>
+      </tr>`;
+
+      const pct = eligible ? Math.round((checked / eligible) * 100) : 0;
+      document.getElementById('onePageKPIs').innerHTML = [
+        { label: 'ตรวจแล้ว / ปฏิบัติงานปีนี้', val: `${checked} / ${eligible} คน`, sub: `ครอบคลุม ${pct}% (ปี ${year})`, color: 'text-clinical-800 bg-teal-50 border-teal-200' },
+        { label: 'ผิดปกติมาก (สีแดง)', val: `${highRisk} คน`, sub: 'ต้องติดตามใกล้ชิด', color: 'text-red-700 bg-red-50 border-red-200' },
+        { label: 'BMI เกินเกณฑ์', val: `${bmiOver} คน`, sub: `≥ ${refInfo.rules.bmi_over}`, color: 'text-amber-800 bg-amber-50 border-amber-200' },
+        { label: 'รอบเอวเกินเกณฑ์', val: `${waistOver} คน`, sub: `ญ>${refInfo.rules.waist_f} / ช>${refInfo.rules.waist_m}`, color: 'text-orange-800 bg-orange-50 border-orange-200' },
+        { label: 'Cholesterol สูง', val: `${cholHigh} คน`, sub: `≥ ${refInfo.rules.chol_lvl1} mg%`, color: 'text-purple-800 bg-purple-50 border-purple-200' },
+        { label: 'ความดันโลหิตสูง', val: `${bpHigh} คน`, sub: `≥ ${refInfo.rules.bp_sys_high}/${refInfo.rules.bp_dia_high}`, color: 'text-rose-800 bg-rose-50 border-rose-200' }
+      ].map(k => `<div class="rounded-xl border p-3 ${k.color}"><div class="text-[11px] font-semibold opacity-80">${k.label}</div><div class="text-xl font-bold mt-0.5">${k.val}</div><div class="text-[10px] opacity-75">${k.sub}</div></div>`).join('');
+      lucide.createIcons();
+    }
+    function jumpToPerson(staffId) { document.getElementById('individualStaffSelect').value = staffId; switchTab('individual'); }
+
+    // 7. INDIVIDUAL VIEW & 3 SLIDE THEMES
+    function getPersonRecords(staffId, maxYears = 4) {
+      const recs = healthRecords.filter(r => r.staff_id === staffId).sort((a, b) => Number(a.year_be) - Number(b.year_be));
+      return maxYears >= 99 ? recs : recs.slice(-maxYears);
+    }
+    function renderIndividual() {
+      const staffId = document.getElementById('individualStaffSelect').value;
+      const staff = staffList.find(s => s.id === staffId);
+      if (!staff) { document.getElementById('individualEmptyState').classList.remove('hidden'); document.getElementById('individualContent').classList.add('hidden'); return; }
+      document.getElementById('individualEmptyState').classList.add('hidden');
+      document.getElementById('individualContent').classList.remove('hidden');
+
+      const theme = document.getElementById('individualSlideTheme').value || 'modern';
+      const maxYears = Number(document.getElementById('individualYearsCount').value || 4);
+      const allRecs = getPersonRecords(staff.id, 99);
+      const recs = maxYears >= 99 ? allRecs : allRecs.slice(-maxYears);
+      const latestRec = allRecs[allRecs.length - 1] || null;
+      const latestYear = latestRec?.year_be || 2568;
+      const latestEval = evaluateClinical(staff, latestRec, latestYear);
+      const refInfo = getRulesForYear(latestYear);
+
+      const typoItems = [];
+      allRecs.forEach(r => { const issues = findRecordTypos(r); if (issues.length) typoItems.push({ year: r.year_be, issues }); });
+      const alertBox = document.getElementById('indAnomalyAlert');
+      if (typoItems.length) {
+        alertBox.classList.remove('hidden');
+        document.getElementById('indAnomalyText').textContent = 'พบค่าที่อาจลงผิด: ' + typoItems.map(x => `ปี ${x.year} (${x.issues.join(', ')})`).join(' • ');
+        document.getElementById('indAnomalyFixBtn').onclick = () => openRecordModal(staff.id, typoItems[0].year);
+      } else alertBox.classList.add('hidden');
+
+      const card = document.getElementById('individualContent'), hdr = document.getElementById('indHeaderBlock'), namePlate = document.getElementById('indNamePlate');
+      const probBox = document.getElementById('indProbBox'), advBox = document.getElementById('indAdvBox');
+      const probTa = document.getElementById('indProblemsText'), advTa = document.getElementById('indAdviceText'), kpiStrip = document.getElementById('indKpiStrip');
+
+      if (theme === 'modern') {
+        card.className = 'rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5 bg-slate-50';
+        hdr.className = 'rounded-xl p-4 bg-gradient-to-r from-[#0f4c5c] to-[#136f63] text-white shadow-sm';
+        namePlate.className = 'px-1';
+        probBox.className = 'lg:col-span-5 rounded-xl p-4 shadow-sm flex flex-col bg-white border border-slate-200 border-l-4 border-l-rose-500 text-slate-800';
+        advBox.className = 'lg:col-span-7 rounded-xl p-4 shadow-sm flex flex-col bg-white border border-slate-200 border-l-4 border-l-teal-600 text-slate-800';
+        probTa.className = 'w-full flex-1 bg-rose-50/40 text-slate-800 rounded-lg p-2.5 text-sm border border-rose-200 focus:outline-none';
+        advTa.className = 'w-full flex-1 bg-teal-50/40 text-slate-800 rounded-lg p-2.5 text-sm border border-teal-200 focus:outline-none';
+        kpiStrip.classList.remove('hidden');
+      } else if (theme === 'wellness') {
+        card.className = 'rounded-2xl border border-emerald-200 p-6 shadow-sm space-y-5 bg-[#f7fbf9]';
+        hdr.className = 'rounded-xl p-4 bg-[#e6f4ee] border border-emerald-200 text-slate-800';
+        namePlate.className = 'px-1';
+        probBox.className = 'lg:col-span-5 rounded-xl p-4 shadow-sm flex flex-col bg-[#fff5f2] border border-orange-200 text-slate-800';
+        advBox.className = 'lg:col-span-7 rounded-xl p-4 shadow-sm flex flex-col bg-[#edf7f4] border border-teal-200 text-slate-800';
+        probTa.className = 'w-full flex-1 bg-white text-slate-800 rounded-lg p-2.5 text-sm border border-orange-200 focus:outline-none';
+        advTa.className = 'w-full flex-1 bg-white text-slate-800 rounded-lg p-2.5 text-sm border border-teal-200 focus:outline-none';
+        kpiStrip.classList.remove('hidden');
+      } else {
+        card.className = 'rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5 bg-white';
+        hdr.className = 'rounded-xl p-3 bg-white';
+        namePlate.className = 'bg-[#3B869A] text-white px-4 py-2 rounded-md shadow-sm';
+        probBox.className = 'lg:col-span-5 rounded-xl p-4 shadow-sm flex flex-col bg-[#C0504D] text-white';
+        advBox.className = 'lg:col-span-7 rounded-xl p-4 shadow-sm flex flex-col bg-[#4BACC6] text-white';
+        probTa.className = 'w-full flex-1 bg-white/10 text-white rounded-lg p-2.5 text-sm border border-white/25 focus:outline-none';
+        advTa.className = 'w-full flex-1 bg-white/10 text-white rounded-lg p-2.5 text-sm border border-white/25 focus:outline-none';
+        kpiStrip.classList.add('hidden');
+      }
+
+      const av = document.getElementById('indAvatar');
+      av.innerHTML = staff.photo_url ? `<img src="${staff.photo_url}" class="w-full h-full object-cover" />` : (staff.nickname || staff.full_name || '?').replace(/^(น\.ส\.|นาง|นาย)\s*/, '').slice(0, 2);
+      document.getElementById('indFullName').textContent = staff.full_name;
+      document.getElementById('indSubInfo').textContent = `${staff.position || '-'} • HN ${staff.hn} • สูง ${staff.height_cm || '-'} ซม.`;
+
+      const bgEl = document.getElementById('indBloodBadge');
+      bgEl.textContent = `เลือด Group ${staff.blood_group || '-'}`;
+      bgEl.className = `px-3 py-1 rounded-md font-bold text-xs shadow-sm ${staff.blood_group ? 'bg-grp-' + staff.blood_group.toUpperCase() : 'bg-slate-200 text-slate-700'}`;
+      document.getElementById('indTenureBadge').textContent = allRecs.length ? `ประวัติ ${allRecs.length} ปี (${allRecs[0].year_be}–${allRecs[allRecs.length - 1].year_be})` : 'ยังไม่มีประวัติผลตรวจ';
+
+      const chEl = document.getElementById('indChronicBadge');
+      if (staff.chronic_disease && staff.chronic_disease.trim() !== '-' && staff.chronic_disease.trim() !== '') { chEl.textContent = `โรคประจำตัว: ${staff.chronic_disease}`; chEl.classList.remove('hidden'); }
+      else chEl.classList.add('hidden');
+
+      const years = recs.map(r => r.year_be);
+      document.getElementById('indBasicHead').className = theme === 'wellness' ? 'bg-[#2d6a4f] text-white' : (theme === 'modern' ? 'bg-slate-800 text-white' : 'bg-[#3B869A] text-white');
+      document.getElementById('indBasicHead').innerHTML = `<th class="px-3 py-2 text-left">ข้อมูลพื้นฐาน</th>` + (years.length ? years.map(y => `<th class="px-3 py-2 text-center">ปี ${String(y).slice(-2)}</th>`).join('') : `<th class="px-3 py-2 text-center">ยังไม่มีข้อมูล</th>`);
+      document.getElementById('indBasicBody').innerHTML = [
+        { label: 'น้ำหนัก (กก.)', fn: r => r.weight_kg ?? '-' },
+        { label: 'BMI', fn: r => r.bmi != null ? Number(r.bmi).toFixed(2) : '-' },
+        { label: 'รอบเอว (ซม.)', fn: r => r.waist_cm ?? '-' },
+        { label: 'ความดันโลหิต', fn: r => r.bp_text || '-' }
+      ].map((br, i) => `<tr class="${i % 2 === 0 ? 'bg-slate-100/70' : 'bg-white'} text-slate-800"><td class="px-3 py-1.5 font-semibold">${br.label}</td>${years.length ? recs.map(r => `<td class="px-3 py-1.5 text-center font-medium">${br.fn(r)}</td>`).join('') : `<td class="px-3 py-1.5 text-center text-slate-400">-</td>`}</tr>`).join('');
+
+      if (latestRec) {
+        const tone = (l) => l === 3 ? 'bg-red-50 border-red-300 text-red-800' : (l === 2 ? 'bg-orange-50 border-orange-300 text-orange-900' : (l === 1 ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-emerald-50 border-emerald-200 text-emerald-800'));
+        const stTxt = (l) => l === 3 ? 'ผิดปกติมาก' : (l === 2 ? 'ผิดปกติปานกลาง' : (l === 1 ? 'เฝ้าระวัง' : 'ปกติ'));
+        kpiStrip.innerHTML = [
+          { t: 'BMI', v: latestRec.bmi != null ? Number(latestRec.bmi).toFixed(1) : '-', l: latestEval.bmiLvl },
+          { t: 'ความดัน', v: latestRec.bp_text || '-', l: latestEval.bpLvl },
+          { t: 'Cholesterol', v: latestRec.chol ?? '-', l: latestEval.cholLvl },
+          { t: 'Hb (เลือด)', v: latestRec.hb ?? '-', l: latestEval.anemiaLvl },
+          { t: 'GFR (ไต)', v: latestRec.gfr ?? '-', l: latestEval.gfrLvl },
+          { t: 'ตับ SGOT/PT', v: (latestRec.sgot != null || latestRec.sgpt != null) ? `${latestRec.sgot ?? '-'}/${latestRec.sgpt ?? '-'}` : '-', l: latestEval.liverLvl }
+        ].map(p => `<div class="rounded-xl border px-3 py-2 ${tone(p.l)}"><div class="flex items-center justify-between text-[11px] font-semibold opacity-80"><span>${p.t} (ปี ${String(latestYear).slice(-2)})</span><span>${p.v === '-' ? '-' : stTxt(p.l)}</span></div><div class="text-lg font-bold mt-0.5">${p.v}</div></div>`).join('');
+      } else kpiStrip.innerHTML = `<div class="col-span-full text-center text-xs text-slate-400 py-2">ยังไม่มีผลตรวจสุขภาพรายปี</div>`;
+
+      document.getElementById('refHintLipid').textContent = `Chol < ${refInfo.rules.chol_lvl1}, TG < ${refInfo.rules.tg_lvl1}`;
+      document.getElementById('refHintKidney').textContent = `GFR ≥ ${refInfo.rules.gfr_lvl2}`;
+      document.getElementById('refHintLiver').textContent = `SGOT/PT < ${refInfo.rules.sgot_lvl2}`;
+
+      const labels = years.map(y => `ปี ${y}`);
+      const pal = theme === 'wellness' ? ['#0f766e', '#e76f51', '#52b788'] : (theme === 'modern' ? ['#0284c7', '#e11d48', '#16a34a'] : ['#3b82f6', '#dc2626', '#65a30d']);
+      drawLineChart('lipid', 'chartLipid', labels, [{ label: 'Chol', data: recs.map(r => r.chol), color: pal[0] }, { label: 'TG', data: recs.map(r => r.tg), color: pal[1] }], 'tableLipid');
+      drawLineChart('kidney', 'chartKidney', labels, [{ label: 'BUN', data: recs.map(r => r.bun), color: pal[0] }, { label: 'Cr.', data: recs.map(r => r.cr), color: pal[1] }, { label: 'GFR', data: recs.map(r => r.gfr), color: pal[2] }], 'tableKidney');
+      drawLineChart('liver', 'chartLiver', labels, [{ label: 'SGOT', data: recs.map(r => r.sgot), color: pal[0] }, { label: 'SGPT', data: recs.map(r => r.sgpt), color: pal[1] }, { label: 'Alk', data: recs.map(r => r.alp), color: pal[2] }], 'tableLiver');
+
+      if (latestRec && (latestRec.problems_text || latestRec.advice_text)) { probTa.value = latestRec.problems_text || ''; advTa.value = latestRec.advice_text || ''; }
+      else { const d = buildAutoAdvice(staff, latestRec); probTa.value = d.problems; advTa.value = d.advice; }
+
+      const fullCols = [['น้ำหนัก','weight_kg'],['BMI','bmi'],['รอบเอว','waist_cm'],['ความดัน','bp_text'],['Hb','hb'],['Hct','hct'],['WBC','wbc'],['Platelet','plt'],['MCV','mcv'],['FBS','fbs'],['Chol','chol'],['TG','tg'],['LDL','ldl'],['HDL','hdl'],['Uric','uric_acid'],['UA pH','ua_ph'],['UA Sp.gr.','ua_spgr'],['UA Protein','ua_protein'],['UA Sugar','ua_sugar'],['UA RBC','ua_rbc'],['UA WBC','ua_wbc'],['BUN','bun'],['Cr.','cr'],['GFR','gfr'],['SGOT','sgot'],['SGPT','sgpt'],['Alk. Phos','alp'],['CXR','cxr'],['ออกกำลังกาย','exercise'],['ความเห็นแพทย์','doctor_note']];
+      document.getElementById('indFullLabTable').innerHTML = allRecs.length ? `<table class="w-full text-xs border-collapse bg-white"><thead><tr class="bg-slate-200 text-slate-800"><th class="p-1.5 border text-left">รายการตรวจ</th>${allRecs.map(r => `<th class="p-1.5 border text-center whitespace-nowrap">ปี ${r.year_be} <button onclick="openRecordModal('${staff.id}', ${r.year_be})" class="ml-1 text-amber-700" title="แก้ไขปี ${r.year_be}">✏️</button></th>`).join('')}</tr></thead><tbody>${fullCols.map(([lbl, key]) => `<tr class="hover:bg-slate-50"><td class="p-1.5 border font-semibold text-slate-700">${lbl}</td>${allRecs.map(r => { const v = r[key], bad = (key === 'ua_spgr' && v != null && (v > 1.06 || v < 0.99)); return `<td class="p-1.5 border text-center ${bad ? 'bg-amber-100 text-red-700 font-bold' : ''}">${v ?? '-'}</td>`; }).join('')}</tr>`).join('')}</tbody></table>` : `<p class="text-xs text-slate-400">ยังไม่มีข้อมูลผลตรวจ</p>`;
+      lucide.createIcons();
+    }
+
+    function drawLineChart(key, canvasId, labels, seriesList, tableId) {
+      if (chartInstances[key]) chartInstances[key].destroy();
+      chartInstances[key] = new Chart(document.getElementById(canvasId).getContext('2d'), {
+        type: 'line',
+        data: { labels: labels.length ? labels : ['-'], datasets: seriesList.map(s => ({ label: s.label, data: labels.length ? s.data : [null], borderColor: s.color, backgroundColor: s.color, borderWidth: 2.2, pointRadius: 4, tension: 0.2, spanGaps: true })) },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { font: { family: 'Sarabun', size: 10 } } }, x: { ticks: { font: { family: 'Sarabun', size: 10 } } } } }
+      });
+      document.getElementById(tableId).innerHTML = `<table class="w-full text-[11px] border-collapse bg-white text-center"><thead><tr class="bg-slate-100"><th class="border border-slate-300 px-1.5 py-0.5 text-left">ค่าตรวจ</th>${labels.map(l => `<th class="border border-slate-300 px-1 py-0.5">${l.replace('ปี ', '')}</th>`).join('')}</tr></thead><tbody>${seriesList.map(s => `<tr><td class="border border-slate-300 px-1.5 py-0.5 text-left font-semibold whitespace-nowrap"><span class="inline-block w-2 h-2 rounded-full mr-1" style="background:${s.color}"></span>${s.label}</td>${s.data.map(v => `<td class="border border-slate-300 px-1 py-0.5">${v ?? '-'}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    }
+
+    function buildAutoAdvice(staff, rec) {
+      const probs = [], advs = [];
+      if (!rec) return { problems: 'ยังไม่มีผลตรวจสุขภาพในปีล่าสุด', advice: 'กรุณาเข้ารับการตรวจสุขภาพประจำปีตามกำหนด' };
+      const ev = evaluateClinical(staff, rec, rec.year_be), r = ev.rulesUsed, waistTarget = (staff.gender || '').includes('ชาย') ? r.waist_m : r.waist_f;
+      if (ev.waistVal || ['over', 'obese1', 'obese2'].includes(ev.bmiCol)) { probs.push(ev.waistVal ? 'รอบเอวเกิน / น้ำหนักเกินเกณฑ์' : 'ค่า BMI เกินเกณฑ์'); advs.push(`ดูแลรอบเอว < ${waistTarget} ซม. ออกกำลังกายอย่างน้อย 3 ครั้ง/สัปดาห์ ครั้งละ 30 นาที`); }
+      if (ev.chol || ev.tg) { probs.push('ไขมันในเลือดสูง'); advs.push(`ลดของทอด กะทิ หนังสัตว์ คุม Chol < ${r.chol_lvl1} mg% และ TG < ${r.tg_lvl1} mg%`); }
+      if (ev.bpCol === 'high' || ev.bpCol === 'risk') { probs.push(ev.bpCol === 'high' ? 'ความดันโลหิตสูง' : 'ความดันโลหิตกลุ่มเสี่ยง'); advs.push('ลดโซเดียม/อาหารเค็ม วัดความดันติดตามสม่ำเสมอ'); }
+      if (ev.anemia) { probs.push('ภาวะโลหิตจาง'); advs.push('เสริมอาหารที่มีธาตุเหล็กสูง และตรวจติดตาม CBC'); }
+      if (ev.liver) { probs.push('ค่าเอนไซม์ตับสูงกว่าเกณฑ์'); advs.push('งดแอลกอฮอล์ เลี่ยงของมันและยาสมุนไพรไม่ทราบชนิด'); }
+      if (ev.gfr) { probs.push('ค่าการทำงานของไต (GFR) ลดลง'); advs.push('ดื่มน้ำให้เพียงพอ เลี่ยงเค็มจัดและยาแก้ปวด NSAIDs'); }
+      if (ev.uric) { probs.push('กรดยูริกในเลือดสูง'); advs.push('ลดเครื่องใน สัตว์ปีก ยอดผัก และดื่มน้ำมากๆ'); }
+      if (ev.uaProtein || ev.uaSugar || ev.uaRbc || ev.uaWbc) { probs.push('ผลตรวจปัสสาวะผิดปกติ'); advs.push('ดื่มน้ำ ≥ 2,000 ml/day ไม่กลั้นปัสสาวะ และตรวจ UA ซ้ำ'); }
+      if (ev.chronic) { probs.push(`โรคประจำตัว: ${ev.chronic}`); advs.push('รับประทานยาและพบแพทย์ตามนัดอย่างต่อเนื่อง'); }
+      if (!probs.length) { probs.push('ผลตรวจสุขภาพโดยรวมอยู่ในเกณฑ์ปกติ'); advs.push('รักษาพฤติกรรมสุขภาพดีต่อเนื่อง ออกกำลังกายสม่ำเสมอ และดื่มน้ำ ≥ 2,000 ml/day'); }
+      return { problems: probs.map((p, i) => `${i + 1}. ${p}`).join('\n'), advice: advs.map((a, i) => `${i + 1}. ${a}`).join('\n') };
+    }
+    function autoGenerateAdviceForCurrent() {
+      const id = document.getElementById('individualStaffSelect').value, st = staffList.find(s => s.id === id), recs = getPersonRecords(id, 99);
+      const d = buildAutoAdvice(st, recs[recs.length - 1]);
+      document.getElementById('indProblemsText').value = d.problems; document.getElementById('indAdviceText').value = d.advice;
+      showToast('สร้างร่างคำแนะนำแล้ว กดบันทึกเพื่อเก็บข้อมูล', 'info');
+    }
+    async function saveIndividualNotes() {
+      const id = document.getElementById('individualStaffSelect').value, recs = getPersonRecords(id, 99), latest = recs[recs.length - 1];
+      if (!latest) return showToast('ยังไม่มีผลตรวจรายปีให้บันทึกโน้ต', 'error');
+      const problems_text = document.getElementById('indProblemsText').value.trim(), advice_text = document.getElementById('indAdviceText').value.trim();
+      if (isLocalMode) { latest.problems_text = problems_text; latest.advice_text = advice_text; saveLocalStorageData(); return showToast('บันทึกคำแนะนำแล้ว (Local)', 'success'); }
+      const { error } = await sbClient.from('health_records').update({ problems_text, advice_text }).eq('id', latest.id);
+      if (error) return showToast('บันทึกไม่สำเร็จ: ' + error.message, 'error');
+      latest.problems_text = problems_text; latest.advice_text = advice_text; showToast('บันทึกคำแนะนำลง Supabase แล้ว', 'success');
+    }
+
+    // 8. QUICK-EDIT RECORD MODAL
+    function openEditLatestForCurrent() {
+      const id = document.getElementById('individualStaffSelect').value; if (!id) return;
+      const recs = getPersonRecords(id, 99);
+      openRecordModal(id, recs.length ? recs[recs.length - 1].year_be : Number(document.getElementById('onePageYearSelect').value || 2568));
+    }
+    function openAddNewYearForCurrent() {
+      const id = document.getElementById('individualStaffSelect').value; if (!id) return;
+      const recs = getPersonRecords(id, 99);
+      openRecordModal(id, recs.length ? Number(recs[recs.length - 1].year_be) + 1 : 2569);
+    }
+    function openRecordModal(staffId, yearBe) {
+      const staff = staffList.find(s => s.id === staffId); if (!staff) return;
+      document.getElementById('rmStaffId').value = staff.id;
+      document.getElementById('rmYearInput').value = yearBe;
+      document.getElementById('rmStaffSubtitle').textContent = `${staff.full_name} (HN ${staff.hn}) • สูง ${staff.height_cm || '-'} ซม. • เพศ ${staff.gender || 'หญิง'}`;
+      reloadRecordModalYear();
+      document.getElementById('recordModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+    function closeRecordModal() { document.getElementById('recordModal').classList.add('hidden'); }
+    function reloadRecordModalYear() {
+      const staffId = document.getElementById('rmStaffId').value, yr = parseInt(document.getElementById('rmYearInput').value);
+      const rec = healthRecords.find(r => r.staff_id === staffId && Number(r.year_be) === yr), ref = getRulesForYear(yr);
+      document.getElementById('rmRuleHintText').textContent = `เกณฑ์ปี ${yr}: Chol < ${ref.rules.chol_lvl1}, TG < ${ref.rules.tg_lvl1}, GFR ≥ ${ref.rules.gfr_lvl2}, SGOT/PT < ${ref.rules.sgot_lvl2}`;
+      document.getElementById('rmRecordId').value = rec?.id || '';
+      document.getElementById('rmRecordStatusBadge').innerHTML = rec ? `<span class="text-amber-700">● แก้ไขข้อมูลเดิม</span>` : `<span class="text-emerald-700">● เพิ่มข้อมูลปีใหม่</span>`;
+      document.getElementById('btnDeleteModalRecord').classList.toggle('hidden', !rec);
+
+      const s = (id, v) => document.getElementById(id).value = (v !== null && v !== undefined) ? v : '';
+      s('m_weight',rec?.weight_kg); s('m_bmi',rec?.bmi); s('m_waist',rec?.waist_cm); s('m_bp',rec?.bp_text); s('m_stress',rec?.stress_level); s('m_cxr',rec?.cxr); s('m_exercise',rec?.exercise);
+      document.getElementById('m_smoking').value = rec?.smoking || 'ไม่สูบ'; document.getElementById('m_alcohol').value = rec?.alcohol || 'ไม่ดื่ม';
+      s('m_fbs',rec?.fbs); s('m_chol',rec?.chol); s('m_tg',rec?.tg); s('m_ldl',rec?.ldl); s('m_hdl',rec?.hdl); s('m_uric',rec?.uric_acid);
+      s('m_bun',rec?.bun); s('m_cr',rec?.cr); s('m_gfr',rec?.gfr); s('m_sgot',rec?.sgot); s('m_sgpt',rec?.sgpt); s('m_alp',rec?.alp);
+      s('m_hb',rec?.hb); s('m_hct',rec?.hct); s('m_wbc',rec?.wbc); s('m_plt',rec?.plt); s('m_mcv',rec?.mcv); s('m_rdw',rec?.rdw);
+      s('m_pmn',rec?.pmn); s('m_lymph',rec?.lymph); s('m_mono',rec?.mono); s('m_eos',rec?.eos); s('m_baso',rec?.baso);
+      s('m_ua_ph',rec?.ua_ph); s('m_ua_spgr',rec?.ua_spgr); s('m_ua_protein',rec?.ua_protein); s('m_ua_sugar',rec?.ua_sugar); s('m_ua_rbc',rec?.ua_rbc); s('m_ua_wbc',rec?.ua_wbc);
+      s('m_stool',rec?.stool_exam); s('m_pap',rec?.pap_smear); s('m_breast',rec?.breast_exam); s('m_doctor_note',rec?.doctor_note);
+    }
+    function calcModalBMI() {
+      const st = staffList.find(s => s.id === document.getElementById('rmStaffId').value), w = parseFloat(document.getElementById('m_weight').value);
+      if (st && st.height_cm && w > 0) document.getElementById('m_bmi').value = (w / Math.pow(st.height_cm / 100, 2)).toFixed(2);
+    }
+    function parseBPString(bp) {
+      if (!bp) return { text: null, sys: null, dia: null };
+      const m = String(bp).match(/(\d{2,3})\s*\/\s*(\d{2,3})/);
+      return m ? { text: `${m[1]}/${m[2]}`, sys: parseInt(m[1]), dia: parseInt(m[2]) } : { text: String(bp).trim() || null, sys: null, dia: null };
+    }
+    async function saveModalRecord(e) {
+      e.preventDefault();
+      const staff_id = document.getElementById('rmStaffId').value, year_be = parseInt(document.getElementById('rmYearInput').value);
+      if (!staff_id || !year_be) return showToast('กรุณาระบุปี พ.ศ.', 'error');
+      const bp = parseBPString(document.getElementById('m_bp').value);
+      const n = (id) => { const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? null : v; };
+      const t = (id) => document.getElementById(id).value.trim() || null;
+      const payload = {
+        staff_id, year_be, weight_kg: n('m_weight'), bmi: n('m_bmi'), waist_cm: n('m_waist'),
+        bp_text: bp.text, bp_sys: bp.sys, bp_dia: bp.dia, stress_level: t('m_stress'), cxr: t('m_cxr'), exercise: t('m_exercise'),
+        smoking: document.getElementById('m_smoking').value, alcohol: document.getElementById('m_alcohol').value,
+        fbs: n('m_fbs'), chol: n('m_chol'), tg: n('m_tg'), ldl: n('m_ldl'), hdl: n('m_hdl'), uric_acid: n('m_uric'),
+        bun: n('m_bun'), cr: n('m_cr'), gfr: n('m_gfr'), sgot: n('m_sgot'), sgpt: n('m_sgpt'), alp: n('m_alp'),
+        hb: n('m_hb'), hct: n('m_hct'), wbc: n('m_wbc'), plt: n('m_plt'), mcv: n('m_mcv'), rdw: n('m_rdw'),
+        pmn: n('m_pmn'), lymph: n('m_lymph'), mono: n('m_mono'), eos: n('m_eos'), baso: n('m_baso'),
+        ua_ph: n('m_ua_ph'), ua_spgr: n('m_ua_spgr'), ua_protein: t('m_ua_protein'), ua_sugar: t('m_ua_sugar'), ua_rbc: t('m_ua_rbc'), ua_wbc: t('m_ua_wbc'),
+        stool_exam: t('m_stool'), pap_smear: t('m_pap'), breast_exam: t('m_breast'), doctor_note: t('m_doctor_note')
+      };
+      if (isLocalMode) {
+        const idx = healthRecords.findIndex(r => r.staff_id === staff_id && Number(r.year_be) === year_be);
+        if (idx >= 0) healthRecords[idx] = { ...healthRecords[idx], ...payload }; else healthRecords.push({ id: 'rec-' + crypto.randomUUID(), ...payload });
+        saveLocalStorageData(); populateControls(); renderOnePage(); renderIndividual(); closeRecordModal();
+        return showToast(`บันทึกผลตรวจปี ${year_be} แล้ว (Local)`, 'success');
+      }
+      const { error } = await sbClient.from('health_records').upsert(payload, { onConflict: 'staff_id,year_be' });
+      if (error) return showToast('บันทึกไม่สำเร็จ: ' + error.message, 'error');
+      closeRecordModal(); await refreshAllData(); showToast(`บันทึกผลตรวจปี ${year_be} ลง Supabase แล้ว`, 'success');
+    }
+    async function deleteModalRecord() {
+      const recId = document.getElementById('rmRecordId').value, yr = document.getElementById('rmYearInput').value;
+      if (!recId || !confirm(`ยืนยันลบผลตรวจสุขภาพปี พ.ศ. ${yr}?`)) return;
+      if (isLocalMode) { healthRecords = healthRecords.filter(r => r.id !== recId); saveLocalStorageData(); populateControls(); renderOnePage(); renderIndividual(); closeRecordModal(); return showToast(`ลบผลตรวจปี ${yr} แล้ว`, 'success'); }
+      const { error } = await sbClient.from('health_records').delete().eq('id', recId);
+      if (error) return showToast('ลบไม่สำเร็จ: ' + error.message, 'error');
+      closeRecordModal(); await refreshAllData(); showToast(`ลบผลตรวจปี ${yr} แล้ว`, 'success');
+    }
+
+    // 9. STAFF MANAGEMENT
+    function renderStaffManageTable() {
+      document.getElementById('staffTotalBadge').textContent = staffList.length;
+      const tbody = document.getElementById('staffManageTableBody');
+      if (!staffList.length) { tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-400">ยังไม่มีรายชื่อเจ้าหน้าที่</td></tr>`; return; }
+      tbody.innerHTML = staffList.map((s, idx) => {
+        const cnt = healthRecords.filter(r => r.staff_id === s.id).length;
+        return `<tr class="hover:bg-slate-50 ${s.is_active === false ? 'opacity-50' : ''}">
+          <td class="p-2 text-center text-slate-500">${s.sort_order ?? idx + 1}</td>
+          <td class="p-2 font-semibold text-slate-800">${s.full_name} <span class="text-slate-400 font-normal">${s.nickname ? '(' + s.nickname + ')' : ''}</span></td>
+          <td class="p-2 font-mono text-slate-600">${s.hn}</td>
+          <td class="p-2 text-center">${getStaffEarliestYear(s) || '-'}</td>
+          <td class="p-2 text-center font-semibold text-clinical-700">${cnt} ปี</td>
+          <td class="p-2 text-center">${s.is_active === false ? '<span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-600">ย้าย/ออก</span>' : '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">ปกติ</span>'}</td>
+          <td class="p-2 text-center"><button onclick="loadStaffToForm('${s.id}')" class="px-2 py-0.5 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold">✏️ แก้ไข</button></td>
+        </tr>`;
+      }).join('');
+    }
+    function resetStaffForm() { document.getElementById('staffForm').reset(); document.getElementById('sf_id').value = ''; document.getElementById('sf_sort').value = staffList.length + 1; document.getElementById('staffFormHeading').textContent = 'เพิ่มเจ้าหน้าที่ใหม่'; }
+    function loadStaffToForm(id) {
+      const s = staffList.find(x => x.id === id); if (!s) return;
+      document.getElementById('staffFormHeading').textContent = `แก้ไข: ${s.full_name}`;
+      document.getElementById('sf_id').value = s.id; document.getElementById('sf_hn').value = s.hn || ''; document.getElementById('sf_nickname').value = s.nickname || '';
+      document.getElementById('sf_full_name').value = s.full_name || ''; document.getElementById('sf_position').value = s.position || '';
+      document.getElementById('sf_gender').value = s.gender || 'หญิง'; document.getElementById('sf_blood').value = s.blood_group || '';
+      document.getElementById('sf_height').value = s.height_cm ?? ''; document.getElementById('sf_start_year').value = s.start_year_be ?? '';
+      document.getElementById('sf_sort').value = s.sort_order ?? 99; document.getElementById('sf_chronic').value = s.chronic_disease || '';
+      document.getElementById('sf_status').value = s.health_status || ''; document.getElementById('sf_active').value = String(s.is_active !== false); document.getElementById('sf_photo').value = s.photo_url || '';
+    }
+    async function saveStaffProfile(e) {
+      e.preventDefault();
+      const id = document.getElementById('sf_id').value || null;
+      const payload = {
+        hn: document.getElementById('sf_hn').value.trim(), nickname: document.getElementById('sf_nickname').value.trim() || null,
+        full_name: document.getElementById('sf_full_name').value.trim(), position: document.getElementById('sf_position').value.trim() || null,
+        gender: document.getElementById('sf_gender').value, blood_group: document.getElementById('sf_blood').value || null,
+        height_cm: parseFloat(document.getElementById('sf_height').value) || null, start_year_be: parseInt(document.getElementById('sf_start_year').value) || null,
+        sort_order: parseInt(document.getElementById('sf_sort').value) || 99, chronic_disease: document.getElementById('sf_chronic').value.trim() || null,
+        health_status: document.getElementById('sf_status').value.trim() || null, is_active: document.getElementById('sf_active').value === 'true',
+        photo_url: document.getElementById('sf_photo').value.trim() || null
+      };
+      if (isLocalMode) {
+        if (id) { const idx = staffList.findIndex(x => x.id === id); if (idx >= 0) staffList[idx] = { ...staffList[idx], ...payload }; }
+        else staffList.push({ id: 'loc-' + crypto.randomUUID(), ...payload });
+        saveLocalStorageData(); populateControls(); renderStaffManageTable(); return showToast('บันทึกข้อมูลเจ้าหน้าที่แล้ว (Local)', 'success');
+      }
+      const { error } = id ? await sbClient.from('staff_profiles').update(payload).eq('id', id) : await sbClient.from('staff_profiles').upsert(payload, { onConflict: 'hn' });
+      if (error) return showToast('บันทึกไม่สำเร็จ: ' + error.message, 'error');
+      await refreshAllData(); showToast('บันทึกข้อมูลเจ้าหน้าที่ลง Supabase แล้ว', 'success');
+    }
+
+    // 10. YEARLY LAB REFERENCE RANGES EDITOR
+    function renderSavedRuleChips() {
+      const sorted = [...labRefList].sort((a, b) => Number(b.year_be) - Number(a.year_be));
+      document.getElementById('savedRuleYearsChips').innerHTML = sorted.map(r => `<button type="button" onclick="selectRuleYear(${r.year_be})" class="px-2.5 py-1 rounded-full border border-teal-300 bg-teal-50 hover:bg-teal-100 text-clinical-800 font-bold">พ.ศ. ${r.year_be}</button>`).join('') || `<span class="text-slate-400">ยังไม่มี</span>`;
+    }
+    function selectRuleYear(yr) { document.getElementById('ruleYearInput').value = yr; loadRulesFormForYear(); }
+    function loadRulesFormForYear() {
+      const yr = parseInt(document.getElementById('ruleYearInput').value) || 2568, info = getRulesForYear(yr);
+      document.getElementById('rule_machine_note').value = info.isExact ? info.note : '';
+      RULE_FIELD_KEYS.forEach(k => { const el = document.getElementById('rl_' + k); if (el) el.value = info.rules[k] ?? DEFAULT_LAB_RULES[k]; });
+    }
+    function copyRulesFromPreviousYear() {
+      const yr = parseInt(document.getElementById('ruleYearInput').value) || 2569, prev = getRulesForYear(yr - 1);
+      RULE_FIELD_KEYS.forEach(k => { const el = document.getElementById('rl_' + k); if (el) el.value = prev.rules[k] ?? DEFAULT_LAB_RULES[k]; });
+      showToast(`คัดลอกเกณฑ์จากปี ${prev.sourceYear || 'มาตรฐาน'} แล้ว`, 'info');
+    }
+    function resetRulesToDefault() {
+      RULE_FIELD_KEYS.forEach(k => { const el = document.getElementById('rl_' + k); if (el) el.value = DEFAULT_LAB_RULES[k]; });
+      showToast('คืนค่าเริ่มต้นแล้ว กดบันทึกเพื่อยืนยัน', 'info');
+    }
+    async function saveLabRules(e) {
+      e.preventDefault();
+      const year_be = parseInt(document.getElementById('ruleYearInput').value); if (!year_be) return showToast('กรุณาระบุปี พ.ศ.', 'error');
+      const machine_note = document.getElementById('rule_machine_note').value.trim() || null, rules = { ...DEFAULT_LAB_RULES };
+      RULE_FIELD_KEYS.forEach(k => { const v = parseFloat(document.getElementById('rl_' + k).value); if (!isNaN(v)) rules[k] = v; });
+      const payload = { year_be, machine_note, rules };
+      if (isLocalMode) {
+        const idx = labRefList.findIndex(x => Number(x.year_be) === year_be);
+        if (idx >= 0) labRefList[idx] = payload; else labRefList.push(payload);
+        saveLocalStorageData(); renderSavedRuleChips(); renderOnePage(); renderIndividual();
+        return showToast(`บันทึกเกณฑ์ผลแล็บปี ${year_be} แล้ว (Local)`, 'success');
+      }
+      const { error } = await sbClient.from('lab_reference_ranges').upsert(payload, { onConflict: 'year_be' });
+      if (error) return showToast('บันทึกไม่สำเร็จ: ' + error.message, 'error');
+      await refreshAllData(); renderSavedRuleChips(); showToast(`บันทึกเกณฑ์ผลแล็บปี ${year_be} ลง Supabase แล้ว`, 'success');
+    }
+
+    // 11. SMART EXCEL IMPORTER
+    function cleanExcelNum(val) {
+      if (val === null || val === undefined || val === '') return null;
+      if (typeof val === 'number') return val === 0 ? null : Math.round(val * 100) / 100;
+      const s = String(val).trim().replace(/,/g, '');
+      if (!s || ['-', 'ไม่ได้ตรวจ', 'ปกติ', 'normal'].includes(s.toLowerCase())) return null;
+      const m = s.match(/-?\d+(\.\d+)?/); return m ? Math.round(parseFloat(m[0]) * 100) / 100 : null;
+    }
+    function cleanExcelStr(val) { if (val === null || val === undefined) return null; const s = String(val).trim(); return (!s || s === '-') ? null : s; }
+    function handleExcelUpload(event) {
+      const file = event.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => { try { parseHospitalWorkbook(XLSX.read(new Uint8Array(e.target.result), { type: 'array' })); } catch (err) { showToast('อ่านไฟล์ Excel ไม่สำเร็จ: ' + err.message, 'error'); } };
+      reader.readAsArrayBuffer(file);
+    }
+    function parseHospitalWorkbook(wb) {
+      const autoFixSpgr = document.getElementById('autoFixSpgrCheckbox').checked;
+      const skipSheets = new Set(['ต้นแบบ', 'Sheet1', 'Sheet2', 'Sheet3']);
+      const posKeywords = ['พยาบาลวิชาชีพชำนาญการพิเศษ','พยาบาลวิชาชีพชำนาญการ','พยาบาลวิชาชีพปฏิบัติการ','พยาบาลวิชาชีพ','พนักงานช่วยการพยาบาล(เสมียน)','พนักงานช่วยการพยาบาล','พนักงานช่วยเหลือคนไข้'];
+      const parsedStaff = [], parsedRecords = [], anomalies = []; let sortCounter = 1;
+
+      wb.SheetNames.forEach(sheetName => {
+        if (skipSheets.has(sheetName)) return;
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: null }); if (rows.length < 10) return;
+        const r2 = rows[1] || [], r3 = rows[2] || [], hnMatch = String(r2[0] || '').match(/\d+/), hn = hnMatch ? hnMatch[0] : '';
+        let fullName = String(r2[1] || '').trim(), position = String(r2[3] || '').trim();
+        if (!position) { for (const kw of posKeywords) { if (fullName.includes(kw)) { position = kw; fullName = fullName.replace(kw, '').trim(); break; } } }
+        fullName = fullName.replace(/\s+/g, ' ').trim();
+        if (!hn && (!fullName || ['น.ส.', 'นาง', 'นาย'].includes(fullName))) { anomalies.push(`ข้ามชีต "${sheetName}" (ชีตว่าง)`); return; }
+
+        const gender = String(r2[6] || '').includes('ชาย') ? 'ชาย' : 'หญิง', height_cm = cleanExcelNum(r2[8]);
+        const bgMatch = String(r3[0] || '').match(/\b(AB|A|B|O)\b/i), blood_group = bgMatch ? bgMatch[1].toUpperCase() : null;
+        let chronic = cleanExcelStr(r3[2]); if (chronic === '-') chronic = null;
+
+        const staffObj = { hn: hn || ('TEMP-' + sheetName), full_name: fullName || sheetName, nickname: sheetName, position: position || null, gender, height_cm, blood_group, chronic_disease: chronic, start_year_be: null, sort_order: sortCounter++, is_active: true, _yearsFound: [] };
+        parsedStaff.push(staffObj);
+
+        const r5 = rows[4] || [], seenYears = new Set();
+        for (let c = 2; c <= 11; c++) {
+          const yrInt = parseInt(String(r5[c] ?? '').trim());
+          if (isNaN(yrInt) || yrInt < 2550 || yrInt > 2600) continue;
+          if (seenYears.has(yrInt)) { anomalies.push(`ชีต "${sheetName}": ข้ามคอลัมน์ปี ${yrInt} ที่ซ้ำซ้อน`); continue; }
+          seenYears.add(yrInt);
+          const cell = (rn) => (rows[rn - 1] ? rows[rn - 1][c] : null);
+          if (![6,8,10,15,16,26,28,29,32,41,42,43,45,46,47].some(rn => { const v = cell(rn); return v !== null && v !== undefined && v !== 0 && !['','-',' -'].includes(String(v).trim()); })) continue;
+
+          const bp = parseBPString(cell(10));
+          let spgr = cleanExcelNum(cell(35));
+          if (spgr !== null && spgr >= 10 && spgr < 11) {
+            const fixed = Math.round((spgr / 10) * 1000) / 1000;
+            if (autoFixSpgr) { anomalies.push(`ชีต "${sheetName}" ปี ${yrInt}: แก้ Sp.gr. ${spgr} → ${fixed}`); spgr = fixed; }
+            else anomalies.push(`ชีต "${sheetName}" ปี ${yrInt}: Sp.gr. = ${spgr} (อาจพิมพ์ผิด)`);
+          }
+          const wt = cleanExcelNum(cell(6)); let bmi = cleanExcelNum(cell(7));
+          if (!bmi && wt && height_cm) bmi = Math.round((wt / Math.pow(height_cm / 100, 2)) * 100) / 100;
+          staffObj._yearsFound.push(yrInt);
+          parsedRecords.push({
+            _hn: staffObj.hn, year_be: yrInt, weight_kg: wt, bmi, waist_cm: cleanExcelNum(cell(8)), stress_level: cleanExcelStr(cell(9)),
+            bp_text: bp.text, bp_sys: bp.sys, bp_dia: bp.dia, cxr: cleanExcelStr(cell(11)), smoking: cleanExcelStr(cell(12)) || 'ไม่สูบ', alcohol: cleanExcelStr(cell(13)) || 'ไม่ดื่ม',
+            hb: cleanExcelNum(cell(15)), hct: cleanExcelNum(cell(16)), wbc: cleanExcelNum(cell(17)), plt: cleanExcelNum(cell(18)),
+            pmn: cleanExcelNum(cell(19)), lymph: cleanExcelNum(cell(20)), mono: cleanExcelNum(cell(21)), eos: cleanExcelNum(cell(22)), baso: cleanExcelNum(cell(23)), mcv: cleanExcelNum(cell(24)), rdw: cleanExcelNum(cell(25)),
+            fbs: cleanExcelNum(cell(26)), chol: cleanExcelNum(cell(28)), tg: cleanExcelNum(cell(29)), ldl: cleanExcelNum(cell(30)), hdl: cleanExcelNum(cell(31)), uric_acid: cleanExcelNum(cell(32)),
+            ua_ph: cleanExcelNum(cell(34)), ua_spgr: spgr, ua_rbc: cleanExcelStr(cell(36)), ua_wbc: cleanExcelStr(cell(37)), ua_sugar: cleanExcelStr(cell(38)), ua_protein: cleanExcelStr(cell(39)),
+            bun: cleanExcelNum(cell(41)), cr: cleanExcelNum(cell(42)), gfr: cleanExcelNum(cell(43)), sgot: cleanExcelNum(cell(45)), sgpt: cleanExcelNum(cell(46)), alp: cleanExcelNum(cell(47)),
+            stool_exam: cleanExcelStr(cell(48)), pap_smear: cleanExcelStr(cell(49)), breast_exam: cleanExcelStr(cell(50)),
+            doctor_note: [cell(51), cell(52), cell(53)].map(cleanExcelStr).filter(Boolean).join(' / ') || null
+          });
+        }
+        if (staffObj._yearsFound.length) staffObj.start_year_be = Math.min(...staffObj._yearsFound);
+      });
+      pendingImport = { staff: parsedStaff, records: parsedRecords, anomalies };
+      document.getElementById('importPreviewBox').classList.remove('hidden');
+      document.getElementById('impStaffCount').textContent = parsedStaff.length + ' คน';
+      document.getElementById('impRecordCount').textContent = parsedRecords.length + ' รายการ';
+      document.getElementById('impAnomalyCount').textContent = anomalies.length + ' จุด';
+      document.getElementById('impAnomaliesPanel').classList.toggle('hidden', !anomalies.length);
+      document.getElementById('impAnomaliesList').innerHTML = anomalies.map(a => `<li>${a}</li>`).join('');
+      document.getElementById('impPreviewBody').innerHTML = parsedStaff.map(s => `<tr class="hover:bg-slate-50"><td class="p-2 font-semibold text-slate-600">${s.nickname}</td><td class="p-2 font-mono">${s.hn}</td><td class="p-2 font-semibold text-slate-800">${s.full_name}</td><td class="p-2 text-slate-600">${s.position || '-'}</td><td class="p-2 text-center font-bold">${s.blood_group || '-'}</td><td class="p-2 text-center font-semibold text-clinical-700">${s.start_year_be || '-'}</td><td class="p-2">${s._yearsFound.length ? s._yearsFound.join(', ') : '<span class="text-slate-400">นำเข้าเฉพาะรายชื่อ</span>'}</td></tr>`).join('');
+    }
+    function cancelImport() { pendingImport = null; document.getElementById('excelFileInput').value = ''; document.getElementById('importPreviewBox').classList.add('hidden'); }
+    async function confirmImportData() {
+      if (!pendingImport) return;
+      const btn = document.getElementById('btnConfirmImport'); btn.disabled = true; btn.textContent = 'กำลังนำเข้า...';
+      try {
+        if (isLocalMode) {
+          const hnToId = {};
+          pendingImport.staff.forEach(s => { const c = { ...s }; delete c._yearsFound; let ex = staffList.find(x => x.hn === c.hn); if (ex) { Object.assign(ex, c); hnToId[c.hn] = ex.id; } else { const id = 'loc-' + crypto.randomUUID(); staffList.push({ id, ...c }); hnToId[c.hn] = id; } });
+          pendingImport.records.forEach(r => { const sid = hnToId[r._hn]; if (!sid) return; const c = { ...r, staff_id: sid }; delete c._hn; const idx = healthRecords.findIndex(x => x.staff_id === sid && Number(x.year_be) === Number(c.year_be)); if (idx >= 0) healthRecords[idx] = { ...healthRecords[idx], ...c }; else healthRecords.push({ id: 'rec-' + crypto.randomUUID(), ...c }); });
+          saveLocalStorageData(); populateControls(); cancelImport(); showToast('นำเข้าข้อมูลสำเร็จ (Local)!', 'success'); switchTab('onepage'); return;
+        }
+        const staffPayload = pendingImport.staff.map(s => { const c = { ...s }; delete c._yearsFound; return c; });
+        const { data: upStaff, error: sErr } = await sbClient.from('staff_profiles').upsert(staffPayload, { onConflict: 'hn' }).select('id, hn');
+        if (sErr) throw sErr;
+        const hnToId = {}; (upStaff || []).forEach(u => { hnToId[u.hn] = u.id; });
+        const recPayload = pendingImport.records.filter(r => hnToId[r._hn]).map(r => { const c = { ...r, staff_id: hnToId[r._hn] }; delete c._hn; return c; });
+        if (recPayload.length) { const { error: rErr } = await sbClient.from('health_records').upsert(recPayload, { onConflict: 'staff_id,year_be' }); if (rErr) throw rErr; }
+        cancelImport(); await refreshAllData(); showToast(`นำเข้าลง Supabase สำเร็จ (${staffPayload.length} คน, ${recPayload.length} รายการ)`, 'success'); switchTab('onepage');
+      } catch (err) { showToast('นำเข้าล้มเหลว: ' + err.message, 'error'); }
+      finally { btn.disabled = false; btn.innerHTML = `<i data-lucide="database-zap" class="w-4 h-4"></i> ยืนยันนำเข้าข้อมูลทั้งหมด`; lucide.createIcons(); }
+    }
+
+    // 12. CSV & MULTI-THEME POWERPOINT (.PPTX) EXPORTER
+    function exportOnePageCSV() {
+      const { year, rows } = getOnePageRows();
+      const lines = [['ลำดับ','ชื่อ-นามสกุล','กรุ๊ปเลือด','สถานะ','BMI','รอบเอว','ความดัน','UA_Protein','UA_Sugar','UA_RBC','UA_WBC','Hb','ตับ','GFR','Chol','TG','Uric','CXR','ออกกำลังกาย','สูบบุหรี่','แอลกอฮอล์','โรคเรื้อรัง','ภาวะสุขภาพ'].join(',')];
+      rows.forEach((item, i) => {
+        const ev = item.eval, st = item.notJoinedYet ? 'ยังไม่เข้างาน' : (item.rec ? 'ตรวจแล้ว' : 'ไม่มีผลตรวจ');
+        lines.push([i+1,item.staff.full_name,item.staff.blood_group||'',st,ev.bmiVal||'',ev.waistVal||'',ev.bpVal||(item.rec?.bp_text||''),ev.uaProtein||'',ev.uaSugar||'',ev.uaRbc||'',ev.uaWbc||'',ev.anemia||(item.rec?.hb||''),ev.liver||'',ev.gfr||(item.rec?.gfr||''),ev.chol||(item.rec?.chol||''),ev.tg||(item.rec?.tg||''),ev.uric||(item.rec?.uric_acid||''),ev.cxr||(item.rec?.cxr||''),ev.exercise||'',ev.smoking||'',ev.alcohol||'',ev.chronic||'',ev.healthStatus||''].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
+      });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' })); a.download = `OnePage_สุขภาพ_SICU1_${year}.csv`; a.click();
+    }
+
+    function addIndividualSlideToPptx(pptx, staff, recs, theme = 'modern', overrideNotes = null) {
+      const slide = pptx.addSlide(), latestRec = recs[recs.length - 1] || null, lastN = recs.slice(-4);
+      const latestYear = latestRec?.year_be || 2568, latestEval = evaluateClinical(staff, latestRec, latestYear), refInfo = getRulesForYear(latestYear);
+      const draft = buildAutoAdvice(staff, latestRec), probText = overrideNotes?.problems ?? latestRec?.problems_text ?? draft.problems, advText = overrideNotes?.advice ?? latestRec?.advice_text ?? draft.advice;
+      const initials = (staff.nickname || staff.full_name || '?').replace(/^(น\.ส\.|นาง|นาย)\s*/, '').slice(0, 2);
+      const bgFill = ({ A: 'FFF200', B: 'F472B6', O: '38BDF8', AB: 'C084FC' })[(staff.blood_group || '').toUpperCase()] || 'E2E8F0';
+      const chartLabels = lastN.map(r => `ปี ${r.year_be}`);
+
+      if (theme === 'modern' || theme === 'wellness') {
+        const isWell = theme === 'wellness';
+        slide.background = { color: isWell ? 'F7FBF9' : 'F8FAFC' };
+        slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.33, h: 1.38, fill: { color: isWell ? 'E6F4EE' : '0F4C5C' } });
+        if (isWell) slide.addShape(pptx.ShapeType.rect, { x: 0, y: 1.35, w: 13.33, h: 0.04, fill: { color: '52B788' } });
+        slide.addShape(pptx.ShapeType.ellipse, { x: 0.35, y: 0.18, w: 1.0, h: 1.0, fill: { color: isWell ? '2D6A4F' : 'FFFFFF' }, line: { color: isWell ? 'FFFFFF' : '5EEAD4', width: 2 } });
+        slide.addText(initials, { x: 0.35, y: 0.18, w: 1.0, h: 1.0, align: 'center', valign: 'middle', fontSize: 22, bold: true, color: isWell ? 'FFFFFF' : '0F4C5C', fontFace: 'TH Sarabun New' });
+        slide.addText(staff.full_name, { x: 1.5, y: 0.16, w: 4.3, h: 0.45, fontSize: 22, bold: true, color: isWell ? '1B4332' : 'FFFFFF', fontFace: 'TH Sarabun New' });
+        slide.addText(`${staff.position || 'เจ้าหน้าที่ SICU 1'}  •  HN ${staff.hn}  •  สูง ${staff.height_cm || '-'} ซม.`, { x: 1.5, y: 0.58, w: 4.4, h: 0.28, fontSize: 12.5, color: isWell ? '40916C' : 'CCFBF1', fontFace: 'TH Sarabun New' });
+        slide.addShape(pptx.ShapeType.roundRect, { x: 1.5, y: 0.9, w: 1.45, h: 0.32, rectRadius: 0.12, fill: { color: bgFill } });
+        slide.addText(`Group ${staff.blood_group || '-'}`, { x: 1.5, y: 0.9, w: 1.45, h: 0.32, align: 'center', valign: 'middle', fontSize: 13, bold: true, color: '0F172A', fontFace: 'TH Sarabun New' });
+        const tenureStr = recs.length ? `ประวัติ ${recs.length} ปี (${recs[0].year_be}–${recs[recs.length - 1].year_be})` : 'ยังไม่มีผลตรวจ';
+        slide.addShape(pptx.ShapeType.roundRect, { x: 3.05, y: 0.9, w: 2.35, h: 0.32, rectRadius: 0.12, fill: { color: isWell ? 'FFFFFF' : '155E75' } });
+        slide.addText(tenureStr, { x: 3.05, y: 0.9, w: 2.35, h: 0.32, align: 'center', valign: 'middle', fontSize: 12, bold: true, color: isWell ? '1B4332' : 'E0F2FE', fontFace: 'TH Sarabun New' });
+
+        const thColor = isWell ? '2D6A4F' : '1E293B';
+        const tHead = [{ text: 'ข้อมูลพื้นฐาน', options: { fill: thColor, color: 'FFFFFF', bold: true, align: 'left' } }, ...(lastN.length ? lastN.map(r => ({ text: `ปี ${String(r.year_be).slice(-2)}`, options: { fill: thColor, color: 'FFFFFF', bold: true, align: 'center' } })) : [{ text: '-', options: { fill: thColor, color: 'FFFFFF', align: 'center' } }])];
+        const mkRow = (lbl, fn, shade) => [{ text: lbl, options: { fill: shade ? 'F1F5F9' : 'FFFFFF', bold: true, color: '1E293B' } }, ...(lastN.length ? lastN.map(r => ({ text: String(fn(r) ?? '-'), options: { fill: shade ? 'F1F5F9' : 'FFFFFF', align: 'center', color: '0F172A' } })) : [{ text: '-', options: { align: 'center' } }])];
+        slide.addTable([tHead, mkRow('น้ำหนัก / BMI', r => `${r.weight_kg ?? '-'} / ${r.bmi != null ? Number(r.bmi).toFixed(1) : '-'}`, true), mkRow('รอบเอว / BP', r => `${r.waist_cm ?? '-'} / ${r.bp_text || '-'}`, false)], { x: 6.05, y: 0.16, w: 6.95, h: 1.06, fontFace: 'TH Sarabun New', fontSize: 12.5, border: { type: 'solid', pt: 0.5, color: 'CBD5E1' }, valign: 'middle' });
+
+        const pillC = (l) => l === 3 ? { bg: 'FEE2E2', bd: 'EF4444', tx: '991B1B', st: 'ผิดปกติมาก' } : (l === 2 ? { bg: 'FFEDD5', bd: 'F97316', tx: '9A3412', st: 'ปานกลาง' } : (l === 1 ? { bg: 'FEF3C7', bd: 'F59E0B', tx: '92400E', st: 'เฝ้าระวัง' } : { bg: 'ECFDF5', bd: '10B981', tx: '065F46', st: 'ปกติ' }));
+        [
+          { t: 'BMI', v: latestRec?.bmi != null ? Number(latestRec.bmi).toFixed(1) : '-', l: latestEval.bmiLvl },
+          { t: 'ความดัน', v: latestRec?.bp_text || '-', l: latestEval.bpLvl },
+          { t: 'Cholesterol', v: latestRec?.chol ?? '-', l: latestEval.cholLvl },
+          { t: 'Hb (เลือด)', v: latestRec?.hb ?? '-', l: latestEval.anemiaLvl },
+          { t: 'GFR (ไต)', v: latestRec?.gfr ?? '-', l: latestEval.gfrLvl },
+          { t: 'ตับ SGOT/PT', v: (latestRec?.sgot != null || latestRec?.sgpt != null) ? `${latestRec.sgot ?? '-'}/${latestRec.sgpt ?? '-'}` : '-', l: latestEval.liverLvl }
+        ].forEach((kp, i) => {
+          const pc = kp.v === '-' ? { bg: 'F1F5F9', bd: 'CBD5E1', tx: '64748B', st: '-' } : pillC(kp.l), xPos = 0.35 + i * 2.13;
+          slide.addShape(pptx.ShapeType.roundRect, { x: xPos, y: 1.5, w: 2.0, h: 0.62, rectRadius: 0.08, fill: { color: pc.bg }, line: { color: pc.bd, width: 1 } });
+          slide.addText(`${kp.t} • ${pc.st}`, { x: xPos + 0.08, y: 1.53, w: 1.84, h: 0.22, fontSize: 10.5, bold: true, color: pc.tx, fontFace: 'TH Sarabun New' });
+          slide.addText(String(kp.v), { x: xPos + 0.08, y: 1.75, w: 1.84, h: 0.34, fontSize: 17, bold: true, color: '0F172A', fontFace: 'TH Sarabun New' });
+        });
+
+        const pal = isWell ? ['0F766E', 'E76F51', '52B788'] : ['0284C7', 'E11D48', '16A34A'];
+        [
+          { title: `ไขมันในเลือด (Chol < ${refInfo.rules.chol_lvl1})`, x: 0.35, series: [{ name: 'Chol', labels: chartLabels, values: lastN.map(r => r.chol ?? 0), color: pal[0], raw: lastN.map(r => r.chol) }, { name: 'TG', labels: chartLabels, values: lastN.map(r => r.tg ?? 0), color: pal[1], raw: lastN.map(r => r.tg) }] },
+          { title: `การทำงานของไต (GFR ≥ ${refInfo.rules.gfr_lvl2})`, x: 4.63, series: [{ name: 'BUN', labels: chartLabels, values: lastN.map(r => r.bun ?? 0), color: pal[0], raw: lastN.map(r => r.bun) }, { name: 'Cr.', labels: chartLabels, values: lastN.map(r => r.cr ?? 0), color: pal[1], raw: lastN.map(r => r.cr) }, { name: 'GFR', labels: chartLabels, values: lastN.map(r => r.gfr ?? 0), color: pal[2], raw: lastN.map(r => r.gfr) }] },
+          { title: `การทำงานของตับ (SGOT/PT < ${refInfo.rules.sgot_lvl2})`, x: 8.91, series: [{ name: 'SGOT', labels: chartLabels, values: lastN.map(r => r.sgot ?? 0), color: pal[0], raw: lastN.map(r => r.sgot) }, { name: 'SGPT', labels: chartLabels, values: lastN.map(r => r.sgpt ?? 0), color: pal[1], raw: lastN.map(r => r.sgpt) }, { name: 'Alk', labels: chartLabels, values: lastN.map(r => r.alp ?? 0), color: pal[2], raw: lastN.map(r => r.alp) }] }
+        ].forEach(cs => {
+          slide.addShape(pptx.ShapeType.roundRect, { x: cs.x, y: 2.24, w: 4.07, h: 3.12, rectRadius: 0.08, fill: { color: 'FFFFFF' }, line: { color: isWell ? 'B7E4C7' : 'CBD5E1', width: 0.8 } });
+          slide.addText(cs.title, { x: cs.x + 0.1, y: 2.3, w: 3.87, h: 0.28, fontSize: 13.5, bold: true, color: '0F172A', align: 'center', fontFace: 'TH Sarabun New' });
+          if (lastN.length && cs.series.some(s => s.raw.some(v => v != null))) {
+            slide.addChart(pptx.ChartType.line, cs.series.map(s => ({ name: s.name, labels: s.labels, values: s.values })), { x: cs.x + 0.08, y: 2.58, w: 3.9, h: 1.72, chartColors: cs.series.map(s => s.color), showLegend: false, lineSize: 2, lineDataSymbolSize: 5, catAxisLabelFontSize: 8.5, valAxisLabelFontSize: 8.5, valGridLine: { color: 'E2E8F0', size: 0.5 } });
+          } else slide.addText('ยังไม่มีข้อมูลผลตรวจ', { x: cs.x + 0.1, y: 3.0, w: 3.87, h: 0.6, align: 'center', color: '94A3B8', fontSize: 13, fontFace: 'TH Sarabun New' });
+          if (lastN.length) {
+            const mtRows = [[{ text: 'ค่า', options: { fill: 'F1F5F9', bold: true } }, ...lastN.map(r => ({ text: String(r.year_be).slice(-2), options: { fill: 'F1F5F9', bold: true, align: 'center' } }))], ...cs.series.map(s => [{ text: s.name, options: { bold: true, color: s.color } }, ...s.raw.map(v => ({ text: v != null ? String(v) : '-', options: { align: 'center', color: '1E293B' } }))])];
+            slide.addTable(mtRows, { x: cs.x + 0.1, y: 4.35, w: 3.87, h: 0.92, fontFace: 'TH Sarabun New', fontSize: 10.5, border: { type: 'solid', pt: 0.5, color: 'CBD5E1' }, valign: 'middle' });
+          }
+        });
+
+        slide.addShape(pptx.ShapeType.roundRect, { x: 0.35, y: 5.5, w: 4.85, h: 1.65, rectRadius: 0.08, fill: { color: isWell ? 'FFF5F2' : 'FFFFFF' }, line: { color: isWell ? 'FDBA74' : 'FDA4AF', width: 1 } });
+        slide.addShape(pptx.ShapeType.rect, { x: 0.35, y: 5.5, w: 0.1, h: 1.65, fill: { color: isWell ? 'EA580C' : 'E11D48' } });
+        slide.addText([{ text: 'ประเด็นสุขภาพที่ต้องติดตาม\n', options: { bold: true, fontSize: 14.5, color: isWell ? '9A3412' : 'BE123C' } }, { text: probText, options: { fontSize: 12.5, color: '1E293B' } }], { x: 0.55, y: 5.56, w: 4.55, h: 1.52, valign: 'top', fontFace: 'TH Sarabun New' });
+        slide.addShape(pptx.ShapeType.roundRect, { x: 5.4, y: 5.5, w: 7.58, h: 1.65, rectRadius: 0.08, fill: { color: isWell ? 'EDF7F4' : 'FFFFFF' }, line: { color: isWell ? '86EFAC' : '5EEAD4', width: 1 } });
+        slide.addShape(pptx.ShapeType.rect, { x: 5.4, y: 5.5, w: 0.1, h: 1.65, fill: { color: '0D9488' } });
+        slide.addText([{ text: 'แผนการดูแลตนเอง / การปฏิบัติตัว\n', options: { bold: true, fontSize: 14.5, color: '0F766E' } }, { text: advText, options: { fontSize: 12.5, color: '1E293B' } }], { x: 5.6, y: 5.56, w: 7.28, h: 1.52, valign: 'top', fontFace: 'TH Sarabun New' });
+        slide.addText(`หอผู้ป่วยหนักศัลยกรรม 1 โรงพยาบาลอุดรธานี • อ้างอิงเกณฑ์ผลแล็บปี พ.ศ. ${refInfo.sourceYear || latestYear}`, { x: 0.35, y: 7.2, w: 12.6, h: 0.25, fontSize: 10, color: '94A3B8', align: 'right', fontFace: 'TH Sarabun New' });
+        return;
+      }
+
+      // CLASSIC THEME
+      slide.background = { color: 'FFFFFF' };
+      slide.addShape(pptx.ShapeType.ellipse, { x: 0.35, y: 0.25, w: 1.05, h: 1.05, fill: { color: 'E2E8F0' }, line: { color: 'FFFFFF', width: 2 } });
+      slide.addText(initials, { x: 0.35, y: 0.25, w: 1.05, h: 1.05, align: 'center', valign: 'middle', fontSize: 22, bold: true, color: '0F766E', fontFace: 'TH Sarabun New' });
+      slide.addShape(pptx.ShapeType.rect, { x: 1.35, y: 0.32, w: 3.1, h: 0.58, fill: { color: '3B869A' } });
+      slide.addText(staff.full_name, { x: 1.42, y: 0.32, w: 2.98, h: 0.58, fontSize: 18, bold: true, color: 'FFFFFF', valign: 'middle', fontFace: 'TH Sarabun New' });
+      slide.addShape(pptx.ShapeType.rect, { x: 1.35, y: 0.98, w: 3.1, h: 0.52, fill: { color: bgFill } });
+      slide.addText(`เลือด Group ${staff.blood_group || '-'}`, { x: 1.35, y: 0.98, w: 3.1, h: 0.52, fontSize: 20, bold: true, color: '0F172A', align: 'center', valign: 'middle', fontFace: 'TH Sarabun New' });
+
+      const cHead = [{ text: 'ข้อมูลพื้นฐาน', options: { fill: '3B869A', color: 'FFFFFF', bold: true, align: 'left' } }, ...(lastN.length ? lastN.map(r => ({ text: `ปี ${String(r.year_be).slice(-2)}`, options: { fill: '3B869A', color: 'FFFFFF', bold: true, align: 'center' } })) : [{ text: '-', options: { fill: '3B869A', color: 'FFFFFF', align: 'center' } }])];
+      const mkCR = (lbl, fn, sh) => [{ text: lbl, options: { fill: sh ? 'E5E7EB' : 'FFFFFF', bold: true, align: 'left' } }, ...(lastN.length ? lastN.map(r => ({ text: String(fn(r) ?? '-'), options: { fill: sh ? 'E5E7EB' : 'FFFFFF', align: 'center' } })) : [{ text: '-', options: { align: 'center' } }])];
+      slide.addTable([cHead, mkCR('น้ำหนัก', r => r.weight_kg, true), mkCR('BMI', r => r.bmi != null ? Number(r.bmi).toFixed(2) : '-', false), mkCR('รอบเอว', r => r.waist_cm, true)], { x: 4.75, y: 0.25, w: 8.2, h: 1.45, fontFace: 'TH Sarabun New', fontSize: 14, border: { type: 'solid', pt: 0.5, color: 'CBD5E1' }, valign: 'middle' });
+
+      [
+        { title: 'ไขมันในเลือด', x: 0.35, series: [{ name: 'Chol', labels: chartLabels, values: lastN.map(r => r.chol ?? 0), color: '3B82F6', raw: lastN.map(r => r.chol) }, { name: 'TG', labels: chartLabels, values: lastN.map(r => r.tg ?? 0), color: 'DC2626', raw: lastN.map(r => r.tg) }] },
+        { title: 'การทำงานของไต', x: 4.62, series: [{ name: 'BUN', labels: chartLabels, values: lastN.map(r => r.bun ?? 0), color: '3B82F6', raw: lastN.map(r => r.bun) }, { name: 'Cr.', labels: chartLabels, values: lastN.map(r => r.cr ?? 0), color: 'DC2626', raw: lastN.map(r => r.cr) }, { name: 'GFR', labels: chartLabels, values: lastN.map(r => r.gfr ?? 0), color: '65A30D', raw: lastN.map(r => r.gfr) }] },
+        { title: 'การทำงานของตับ', x: 8.88, series: [{ name: 'SGOT', labels: chartLabels, values: lastN.map(r => r.sgot ?? 0), color: '3B82F6', raw: lastN.map(r => r.sgot) }, { name: 'SGPT', labels: chartLabels, values: lastN.map(r => r.sgpt ?? 0), color: 'DC2626', raw: lastN.map(r => r.sgpt) }, { name: 'Alk', labels: chartLabels, values: lastN.map(r => r.alp ?? 0), color: '65A30D', raw: lastN.map(r => r.alp) }] }
+      ].forEach(cs => {
+        slide.addText(cs.title, { x: cs.x, y: 1.85, w: 4.05, h: 0.3, align: 'center', fontSize: 15, bold: true, color: '0F172A', fontFace: 'TH Sarabun New' });
+        if (lastN.length && cs.series.some(s => s.raw.some(v => v != null))) slide.addChart(pptx.ChartType.line, cs.series.map(s => ({ name: s.name, labels: s.labels, values: s.values })), { x: cs.x, y: 2.15, w: 4.05, h: 1.95, chartColors: cs.series.map(s => s.color), showLegend: false, lineSize: 2, lineDataSymbolSize: 5, catAxisLabelFontSize: 9, valAxisLabelFontSize: 9 });
+        if (lastN.length) {
+          const mtRows = [[{ text: 'ค่า', options: { fill: 'F1F5F9', bold: true } }, ...lastN.map(r => ({ text: String(r.year_be), options: { fill: 'F1F5F9', bold: true, align: 'center' } }))], ...cs.series.map(s => [{ text: s.name, options: { bold: true, color: s.color } }, ...s.raw.map(v => ({ text: v != null ? String(v) : '-', options: { align: 'center' } }))])];
+          slide.addTable(mtRows, { x: cs.x, y: 4.15, w: 4.05, h: 1.0, fontFace: 'TH Sarabun New', fontSize: 11, border: { type: 'solid', pt: 0.5, color: '94A3B8' }, valign: 'middle' });
+        }
+      });
+      slide.addShape(pptx.ShapeType.rect, { x: 0.35, y: 5.35, w: 4.9, h: 1.9, fill: { color: 'C0504D' } });
+      slide.addText([{ text: 'ปัญหา\n', options: { bold: true, underline: true, fontSize: 16 } }, { text: probText, options: { fontSize: 13.5 } }], { x: 0.48, y: 5.42, w: 4.65, h: 1.78, color: 'FFFFFF', valign: 'top', fontFace: 'TH Sarabun New' });
+      slide.addShape(pptx.ShapeType.rect, { x: 5.45, y: 5.35, w: 7.5, h: 1.9, fill: { color: '4BACC6' } });
+      slide.addText([{ text: 'การปฏิบัติตัว\n', options: { bold: true, underline: true, fontSize: 16 } }, { text: advText, options: { fontSize: 13.5 } }], { x: 5.58, y: 5.42, w: 7.25, h: 1.78, color: 'FFFFFF', valign: 'top', fontFace: 'TH Sarabun New' });
+    }
+
+    async function exportCurrentPersonPPTX() {
+      const id = document.getElementById('individualStaffSelect').value, staff = staffList.find(s => s.id === id);
+      if (!staff) return showToast('ไม่พบข้อมูลเจ้าหน้าที่', 'error');
+      const theme = document.getElementById('individualSlideTheme').value || 'modern', pptx = new PptxGenJS();
+      pptx.layout = 'LAYOUT_WIDE';
+      addIndividualSlideToPptx(pptx, staff, getPersonRecords(staff.id, 99), theme, { problems: document.getElementById('indProblemsText').value.trim(), advice: document.getElementById('indAdviceText').value.trim() });
+      await pptx.writeFile({ fileName: `สุขภาพรายบุคคล_${staff.full_name}_${theme}.pptx` });
+      showToast('สร้างไฟล์ PowerPoint รายบุคคลแล้ว', 'success');
+    }
+
+    async function exportAllPPTX() {
+      const { year, rows } = getOnePageRows(); if (!rows.length) return showToast('ยังไม่มีข้อมูลสำหรับส่งออก', 'error');
+      const theme = document.getElementById('batchSlideTheme').value || 'modern', activeRows = rows.filter(r => !r.notJoinedYet);
+      showToast('กำลังสร้างไฟล์ PowerPoint ทั้งตึก...', 'info');
+      const pptx = new PptxGenJS(); pptx.layout = 'LAYOUT_WIDE';
+
+      const s1 = pptx.addSlide(); s1.background = { color: theme === 'wellness' ? '1B4332' : '0F4C5C' };
+      s1.addText('รายงานผลการตรวจสุขภาพประจำปีเจ้าหน้าที่', { x: 0.8, y: 2.1, w: 11.7, h: 1.0, fontSize: 38, bold: true, color: 'FFFFFF', align: 'center', fontFace: 'TH Sarabun New' });
+      s1.addText(`หอผู้ป่วยหนักศัลยกรรม 1 (SICU 1) โรงพยาบาลอุดรธานี ประจำปี พ.ศ. ${year}`, { x: 0.8, y: 3.2, w: 11.7, h: 0.8, fontSize: 24, color: 'CCFBF1', align: 'center', fontFace: 'TH Sarabun New' });
+      const refInfo = getRulesForYear(year);
+      s1.addText(`เจ้าหน้าที่ปฏิบัติงานในปีนี้ ${activeRows.length} คน  •  เกณฑ์อ้างอิงปี พ.ศ. ${refInfo.sourceYear || year}`, { x: 0.8, y: 4.2, w: 11.7, h: 0.5, fontSize: 17, color: 'FDE68A', align: 'center', fontFace: 'TH Sarabun New' });
+
+      const s2 = pptx.addSlide();
+      s2.addText(`สรุปภาพรวมความเสี่ยงสุขภาพเจ้าหน้าที่ SICU 1 ประจำปี พ.ศ. ${year}`, { x: 0.5, y: 0.3, w: 12.3, h: 0.5, fontSize: 22, bold: true, color: '0F4C5C', fontFace: 'TH Sarabun New' });
+      const stats = {
+        'BMI เกิน': activeRows.filter(r => ['over','obese1','obese2'].includes(r.eval.bmiCol)).length,
+        'รอบเอวเกิน': activeRows.filter(r => r.eval.waistVal).length,
+        'Chol สูง': activeRows.filter(r => r.eval.chol).length,
+        'ความดันสูง/เสี่ยง': activeRows.filter(r => ['risk','high'].includes(r.eval.bpCol)).length,
+        'โลหิตจาง': activeRows.filter(r => r.eval.anemia).length,
+        'ตับผิดปกติ': activeRows.filter(r => r.eval.liver).length,
+        'GFR ผิดปกติ': activeRows.filter(r => r.eval.gfr).length,
+        'UA ผิดปกติ': activeRows.filter(r => r.eval.uaProtein || r.eval.uaSugar || r.eval.uaRbc || r.eval.uaWbc).length
+      };
+      s2.addChart(pptx.ChartType.bar, [{ name: 'จำนวน (คน)', labels: Object.keys(stats), values: Object.values(stats) }], { x: 0.6, y: 1.0, w: 12.1, h: 5.8, barDir: 'col', chartColors: [theme === 'wellness' ? '2D6A4F' : '0F766E'], showValue: true, dataLabelFontSize: 14, catAxisLabelFontSize: 12, valAxisLabelFontSize: 12, showLegend: false });
+
+      const chunkSize = 12, lvlHex = (l) => l === 3 ? 'EF2323' : (l === 2 ? 'EA7C17' : (l === 1 ? 'FDE4C8' : 'FFFFFF')), lvlTxt = (l) => l === 3 ? 'FFFFFF' : '0F172A';
+      for (let start = 0; start < activeRows.length; start += chunkSize) {
+        const chunk = activeRows.slice(start, start + chunkSize), sTbl = pptx.addSlide();
+        sTbl.addText(`One Page สรุปผลตรวจสุขภาพทั้งตึก ประจำปี ${year} (หน้า ${Math.floor(start / chunkSize) + 1})`, { x: 0.3, y: 0.2, w: 12.7, h: 0.4, fontSize: 18, bold: true, color: 'B91C1C', align: 'center', fontFace: 'TH Sarabun New' });
+        const hdr = ['ลำดับ','รายชื่อ','Gr','BMI','เอว','BP','UA','Hb','ตับ','GFR','Chol','TG','Uric','โรคเรื้อรัง'].map(h => ({ text: h, options: { fill: '1E293B', color: 'FFFFFF', bold: true, align: 'center' } }));
+        const body = chunk.map((item, idx) => {
+          const ev = item.eval, uaFlag = [ev.uaProtein && 'Pro:'+ev.uaProtein, ev.uaSugar && 'Sug:'+ev.uaSugar, ev.uaRbc && 'RBC:'+ev.uaRbc, ev.uaWbc && 'WBC:'+ev.uaWbc].filter(Boolean).join(' '), uaMax = Math.max(ev.uaProteinLvl, ev.uaSugarLvl, ev.uaRbcLvl, ev.uaWbcLvl);
+          return [
+            { text: String(start + idx + 1), options: { align: 'center' } }, { text: item.staff.full_name, options: { align: 'left' } }, { text: item.staff.blood_group || '', options: { align: 'center' } },
+            { text: ev.bmiVal || '', options: { align: 'center', fill: lvlHex(ev.bmiLvl), color: lvlTxt(ev.bmiLvl) } },
+            { text: ev.waistVal ? String(ev.waistVal) : '', options: { align: 'center', fill: lvlHex(ev.waistLvl), color: lvlTxt(ev.waistLvl) } },
+            { text: ev.bpVal || '', options: { align: 'center', fill: lvlHex(ev.bpLvl), color: lvlTxt(ev.bpLvl) } },
+            { text: uaFlag, options: { align: 'center', fill: lvlHex(uaMax), color: lvlTxt(uaMax) } },
+            { text: ev.anemia ? String(ev.anemia) : '', options: { align: 'center', fill: lvlHex(ev.anemiaLvl), color: lvlTxt(ev.anemiaLvl) } },
+            { text: ev.liver || '', options: { align: 'center', fill: lvlHex(ev.liverLvl), color: lvlTxt(ev.liverLvl) } },
+            { text: ev.gfr ? String(ev.gfr) : '', options: { align: 'center', fill: lvlHex(ev.gfrLvl), color: lvlTxt(ev.gfrLvl) } },
+            { text: ev.chol ? String(ev.chol) : '', options: { align: 'center', fill: lvlHex(ev.cholLvl), color: lvlTxt(ev.cholLvl) } },
+            { text: ev.tg ? String(ev.tg) : '', options: { align: 'center', fill: lvlHex(ev.tgLvl), color: lvlTxt(ev.tgLvl) } },
+            { text: ev.uric ? String(ev.uric) : '', options: { align: 'center', fill: lvlHex(ev.uricLvl), color: lvlTxt(ev.uricLvl) } },
+            { text: ev.chronic || '', options: { align: 'center', fill: lvlHex(ev.chronicLvl), color: lvlTxt(ev.chronicLvl) } }
+          ];
+        });
+        sTbl.addTable([hdr, ...body], { x: 0.25, y: 0.68, w: 12.8, colW: [0.45,2.25,0.4,0.72,0.6,0.9,1.35,0.62,0.85,0.68,0.72,0.72,0.64,1.9], fontFace: 'TH Sarabun New', fontSize: 10.5, border: { type: 'solid', pt: 0.5, color: '64748B' }, valign: 'middle' });
+      }
+
+      activeRows.forEach(item => addIndividualSlideToPptx(pptx, item.staff, getPersonRecords(item.staff.id, 99), theme));
+      await pptx.writeFile({ fileName: `รายงานสุขภาพประจำปี_SICU1_${year}_${theme}.pptx` });
+      showToast('ส่งออก PowerPoint ทั้งตึกเรียบร้อยแล้ว!', 'success');
+    }
+  </script>
+</body>
+</html>
