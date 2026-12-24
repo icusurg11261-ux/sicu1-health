@@ -213,8 +213,10 @@
         <div class="no-print bg-white rounded-xl border border-slate-200 p-3.5 flex flex-wrap items-center justify-between gap-3">
           <div class="flex flex-wrap items-center gap-2.5">
             <label class="text-xs font-semibold text-slate-600">เจ้าหน้าที่:</label>
-            <select id="individualStaffSelect" onchange="renderIndividual()" class="min-w-[230px] px-3 py-1.5 rounded-lg border border-slate-300 text-sm font-semibold text-slate-800 outline-none"></select>
-            <label class="text-xs font-semibold text-slate-600 ml-1">แสดงย้อนหลัง:</label>
+            <select id="individualStaffSelect" onchange="renderIndividual()" class="min-w-[220px] px-3 py-1.5 rounded-lg border border-slate-300 text-sm font-semibold text-slate-800 outline-none"></select>
+            <label class="text-xs font-semibold text-slate-600 ml-1">ปีรายงาน:</label>
+            <select id="individualYearSelect" onchange="renderIndividual()" class="px-2.5 py-1.5 rounded-lg border border-clinical-600/40 bg-clinical-50 text-xs font-bold text-clinical-800 outline-none"></select>
+            <label class="text-xs font-semibold text-slate-600 ml-1">กราฟย้อนหลัง:</label>
             <select id="individualYearsCount" onchange="renderIndividual()" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700">
               <option value="4" selected>4 ปีล่าสุด</option>
               <option value="6">6 ปีล่าสุด</option>
@@ -228,7 +230,7 @@
             </select>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <button onclick="openEditLatestForCurrent()" class="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-xs font-bold flex items-center gap-1.5"><i data-lucide="pencil" class="w-3.5 h-3.5"></i> แก้ไขผลตรวจปีล่าสุด</button>
+            <button onclick="openEditLatestForCurrent()" class="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-xs font-bold flex items-center gap-1.5"><i data-lucide="pencil" class="w-3.5 h-3.5"></i> แก้ไขผลตรวจปีนี้</button>
             <button onclick="openAddNewYearForCurrent()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-lg text-xs font-semibold flex items-center gap-1.5"><i data-lucide="plus" class="w-3.5 h-3.5"></i> เพิ่มปีใหม่</button>
             <button onclick="autoGenerateAdviceForCurrent()" class="px-3 py-1.5 bg-teal-50 hover:bg-teal-100 text-clinical-800 border border-teal-200 rounded-lg text-xs font-semibold flex items-center gap-1.5"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i> ร่างคำแนะนำอัตโนมัติ</button>
             <button onclick="openPresentationMode('current')" class="px-3.5 py-1.5 bg-clinical-700 hover:bg-clinical-800 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm"><i data-lucide="monitor-play" class="w-3.5 h-3.5"></i> โหมดนำเสนอเต็มจอ</button>
@@ -239,6 +241,11 @@
         <div id="indAnomalyAlert" class="hidden no-print bg-amber-50 border border-amber-300 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
           <div class="flex items-center gap-2"><i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0"></i><span id="indAnomalyText"></span></div>
           <button id="indAnomalyFixBtn" class="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold">เปิดหน้าแก้ไขทันที</button>
+        </div>
+
+        <div id="indNoYearRecordAlert" class="hidden no-print bg-sky-50 border border-sky-300 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs text-sky-900">
+          <div class="flex items-center gap-2"><i data-lucide="info" class="w-4 h-4 text-sky-600 shrink-0"></i><span id="indNoYearRecordText"></span></div>
+          <button id="indNoYearRecordBtn" class="px-3 py-1 bg-clinical-700 hover:bg-clinical-800 text-white rounded-lg font-bold">+ บันทึกผลตรวจปีนี้</button>
         </div>
 
         <div id="individualEmptyState" class="hidden bg-white rounded-xl border border-slate-200 p-10 text-center text-slate-500">ยังไม่มีข้อมูลเจ้าหน้าที่ กรุณานำเข้าไฟล์ Excel หรือเพิ่มข้อมูลก่อน</div>
@@ -856,6 +863,11 @@
       ySel.innerHTML = years.map(y => `<option value="${y}">ปี พ.ศ. ${y}</option>`).join('');
       if (prevY && years.includes(Number(prevY))) ySel.value = prevY;
 
+      const iySel = document.getElementById('individualYearSelect'), prevIY = iySel.value;
+      iySel.innerHTML = years.map(y => `<option value="${y}">ปี พ.ศ. ${y}</option>`).join('');
+      if (prevIY && years.includes(Number(prevIY))) iySel.value = prevIY;
+      else iySel.value = ySel.value;
+
       const iSel = document.getElementById('individualStaffSelect'), prevS = iSel.value;
       const activeStaff = staffList.filter(s => s.is_active !== false);
       iSel.innerHTML = activeStaff.map((s, idx) => `<option value="${s.id}">${idx + 1}. ${s.full_name}${s.nickname ? ' (' + s.nickname + ')' : ''}</option>`).join('');
@@ -968,7 +980,11 @@
       const { year, rows } = getOnePageRows();
       document.getElementById('onePageTitleYear').textContent = year || '-';
       const refInfo = getRulesForYear(year);
-      document.getElementById('activeRuleBadge').innerHTML = `<i data-lucide="sliders-horizontal" class="w-3 h-3 text-clinical-700"></i><span>${refInfo.isExact ? `ใช้เกณฑ์ปี ${refInfo.sourceYear}` : (refInfo.sourceYear ? `อิงเกณฑ์ปี ${refInfo.sourceYear}` : 'เกณฑ์มาตรฐาน')}</span>`;
+      const rb = document.getElementById('activeRuleBadge');
+      rb.className = refInfo.isExact
+        ? 'px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-[11px] font-semibold text-emerald-800 flex items-center gap-1.5'
+        : 'px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-[11px] font-bold text-amber-900 flex items-center gap-1.5';
+      rb.innerHTML = `<i data-lucide="sliders-horizontal" class="w-3 h-3 ${refInfo.isExact ? 'text-emerald-700' : 'text-amber-700'}"></i><span>${refInfo.isExact ? `ใช้เกณฑ์ปี ${refInfo.sourceYear}` : `อิงเกณฑ์ปี ${refInfo.sourceYear || 'มาตรฐาน'} (คลิกตั้งเกณฑ์ปี ${year})`}</span>`;
 
       let checked = 0, eligible = 0, highRisk = 0, cholHigh = 0, bmiOver = 0, bpHigh = 0, waistOver = 0;
       const c = { bmiNormal:0,bmiUnder:0,bmiOver:0,bmiOb1:0,bmiOb2:0,waist:0,bpLow:0,bpRisk:0,bpHigh:0,prot:0,sug:0,rbc:0,wbc:0,stool:0,anemia:0,liver:0,gfr:0,chol:0,tg:0,uric:0,cxr:0,exercise:0,smoking:0,alcohol:0,chronic:0,status:0 };
@@ -1058,11 +1074,65 @@
       ].map(k => `<div class="rounded-xl border p-3 ${k.color}"><div class="text-[11px] font-semibold opacity-80">${k.label}</div><div class="text-xl font-bold mt-0.5">${k.val}</div><div class="text-[10px] opacity-75">${k.sub}</div></div>`).join('');
       lucide.createIcons();
     }
-    function jumpToPerson(staffId) { document.getElementById('individualStaffSelect').value = staffId; switchTab('individual'); }
+    function jumpToPerson(staffId) {
+      document.getElementById('individualStaffSelect').value = staffId;
+      const opY = document.getElementById('onePageYearSelect').value;
+      if (opY) document.getElementById('individualYearSelect').value = opY;
+      switchTab('individual');
+    }
 
-    // 7. INDIVIDUAL VIEW & 3 SLIDE THEMES
-    function getPersonRecords(staffId, maxYears = 4) {
-      const recs = healthRecords.filter(r => r.staff_id === staffId).sort((a, b) => Number(a.year_be) - Number(b.year_be));
+    // Helper: Short first name for summary risk charts & cards
+    function shortStaffName(staff) {
+      const raw = String(staff?.full_name || staff?.nickname || '').trim()
+        .replace(/^(นางสาว|น\.ส\.|นาง|นาย|พว\.|ว่าที่\s*ร\.ต\.|ดร\.)\s*/i, '');
+      const parts = raw.split(/\s+/).filter(Boolean);
+      const first = parts[0] || staff?.nickname || '-';
+      const sameFirst = staffList.filter(s => {
+        const r = String(s.full_name || '').trim().replace(/^(นางสาว|น\.ส\.|นาง|นาย|พว\.|ว่าที่\s*ร\.ต\.|ดร\.)\s*/i, '');
+        return r.split(/\s+/)[0] === first;
+      });
+      if (sameFirst.length > 1 && parts[1]) return `${first} ${parts[1].slice(0, 2)}.`;
+      return first;
+    }
+
+    // Helper: Build exact 8-category risk breakdown (STRICTLY from staff who have a checkup record in that year)
+    function buildRiskBreakdown(rows) {
+      const checkedRows = rows.filter(x => x.rec != null);
+      const makeItems = (filterFn, valFn, lvlFn) => checkedRows
+        .filter(filterFn)
+        .map(x => ({
+          staffId: x.staff.id,
+          shortName: shortStaffName(x.staff),
+          fullName: x.staff.full_name,
+          val: valFn(x),
+          lvl: lvlFn(x) || 1
+        }))
+        .sort((a, b) => b.lvl - a.lvl);
+
+      return [
+        { key: 'bmi', label: 'BMI เกิน', items: makeItems(x => ['over','obese1','obese2'].includes(x.eval.bmiCol), x => x.eval.bmiVal, x => x.eval.bmiLvl) },
+        { key: 'waist', label: 'รอบเอวเกิน', items: makeItems(x => x.eval.waistVal != null, x => `${x.eval.waistVal} ซม.`, x => x.eval.waistLvl) },
+        { key: 'chol', label: 'Chol สูง', items: makeItems(x => x.eval.chol != null, x => `${x.eval.chol}`, x => x.eval.cholLvl) },
+        { key: 'bp', label: 'ความดันสูง/เสี่ยง', items: makeItems(x => ['risk','high'].includes(x.eval.bpCol), x => x.eval.bpVal, x => x.eval.bpLvl) },
+        { key: 'anemia', label: 'โลหิตจาง', items: makeItems(x => x.eval.anemia != null, x => `Hb ${x.eval.anemia}`, x => x.eval.anemiaLvl) },
+        { key: 'liver', label: 'ตับผิดปกติ', items: makeItems(x => x.eval.liver != null, x => x.eval.liver, x => x.eval.liverLvl) },
+        { key: 'gfr', label: 'GFR ผิดปกติ', items: makeItems(x => x.eval.gfr != null, x => `${x.eval.gfr}`, x => x.eval.gfrLvl) },
+        {
+          key: 'ua', label: 'UA ผิดปกติ',
+          items: makeItems(
+            x => Boolean(x.eval.uaProtein || x.eval.uaSugar || x.eval.uaRbc || x.eval.uaWbc),
+            x => [x.eval.uaProtein && 'Pro:' + x.eval.uaProtein, x.eval.uaSugar && 'Sug:' + x.eval.uaSugar, x.eval.uaRbc && 'RBC:' + x.eval.uaRbc, x.eval.uaWbc && 'WBC:' + x.eval.uaWbc].filter(Boolean).join(', '),
+            x => Math.max(x.eval.uaProteinLvl, x.eval.uaSugarLvl, x.eval.uaRbcLvl, x.eval.uaWbcLvl)
+          )
+        }
+      ];
+    }
+
+    // 7. INDIVIDUAL VIEW & 3 SLIDE THEMES (STRICT YEAR LOCK)
+    function getPersonRecords(staffId, maxYears = 4, upToYear = null) {
+      let recs = healthRecords.filter(r => r.staff_id === staffId);
+      if (upToYear != null) recs = recs.filter(r => Number(r.year_be) <= Number(upToYear));
+      recs.sort((a, b) => Number(a.year_be) - Number(b.year_be));
       return maxYears >= 99 ? recs : recs.slice(-maxYears);
     }
     function renderIndividual() {
@@ -1074,12 +1144,22 @@
 
       const theme = document.getElementById('individualSlideTheme').value || 'modern';
       const maxYears = Number(document.getElementById('individualYearsCount').value || 4);
+      const targetYear = Number(document.getElementById('individualYearSelect').value || document.getElementById('onePageYearSelect').value || 2569);
       const allRecs = getPersonRecords(staff.id, 99);
-      const recs = maxYears >= 99 ? allRecs : allRecs.slice(-maxYears);
-      const latestRec = allRecs[allRecs.length - 1] || null;
-      const latestYear = latestRec?.year_be || 2568;
-      const latestEval = evaluateClinical(staff, latestRec, latestYear);
-      const refInfo = getRulesForYear(latestYear);
+      const recsUpToYear = getPersonRecords(staff.id, 99, targetYear);
+      const recs = maxYears >= 99 ? recsUpToYear : recsUpToYear.slice(-maxYears);
+      // STRICTLY use the record of targetYear (do NOT silently substitute previous year's data!)
+      const latestRec = recsUpToYear.find(r => Number(r.year_be) === targetYear) || null;
+      const latestYear = targetYear;
+      const latestEval = evaluateClinical(staff, latestRec, targetYear);
+      const refInfo = getRulesForYear(targetYear);
+
+      const noRecBanner = document.getElementById('indNoYearRecordAlert');
+      if (!latestRec) {
+        noRecBanner.classList.remove('hidden');
+        document.getElementById('indNoYearRecordText').textContent = `เจ้าหน้าที่ท่านนี้ยังไม่มีผลตรวจสุขภาพประจำปี พ.ศ. ${targetYear} (การ์ด KPI และคำแนะนำจะไม่นำผลปีก่อนหน้ามาสวมแทน)`;
+        document.getElementById('indNoYearRecordBtn').onclick = () => openRecordModal(staff.id, targetYear);
+      } else noRecBanner.classList.add('hidden');
 
       const typoItems = [];
       allRecs.forEach(r => { const issues = findRecordTypos(r); if (issues.length) typoItems.push({ year: r.year_be, issues }); });
@@ -1158,7 +1238,7 @@
           { t: 'GFR (ไต)', v: latestRec.gfr ?? '-', l: latestEval.gfrLvl },
           { t: 'ตับ SGOT/PT', v: (latestRec.sgot != null || latestRec.sgpt != null) ? `${latestRec.sgot ?? '-'}/${latestRec.sgpt ?? '-'}` : '-', l: latestEval.liverLvl }
         ].map(p => `<div class="rounded-xl border px-3 py-2 ${tone(p.l)}"><div class="flex items-center justify-between text-[11px] font-semibold opacity-80"><span>${p.t} (ปี ${String(latestYear).slice(-2)})</span><span>${p.v === '-' ? '-' : stTxt(p.l)}</span></div><div class="text-lg font-bold mt-0.5">${p.v}</div></div>`).join('');
-      } else kpiStrip.innerHTML = `<div class="col-span-full text-center text-xs text-slate-400 py-2">ยังไม่มีผลตรวจสุขภาพรายปี</div>`;
+      } else kpiStrip.innerHTML = `<div class="col-span-full text-center text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl py-2.5">ยังไม่มีผลตรวจสุขภาพประจำปี พ.ศ. ${latestYear} (ไม่นำผลปีอื่นมาแสดงแทน)</div>`;
 
       document.getElementById('refHintLipid').textContent = `Chol < ${refInfo.rules.chol_lvl1}, TG < ${refInfo.rules.tg_lvl1}`;
       document.getElementById('refHintKidney').textContent = `GFR ≥ ${refInfo.rules.gfr_lvl2}`;
@@ -1171,7 +1251,7 @@
       drawLineChart('liver', 'chartLiver', labels, [{ label: 'SGOT', data: recs.map(r => r.sgot), color: pal[0] }, { label: 'SGPT', data: recs.map(r => r.sgpt), color: pal[1] }, { label: 'Alk', data: recs.map(r => r.alp), color: pal[2] }], 'tableLiver');
 
       if (latestRec && (latestRec.problems_text || latestRec.advice_text)) { probTa.value = latestRec.problems_text || ''; advTa.value = latestRec.advice_text || ''; }
-      else { const d = buildAutoAdvice(staff, latestRec); probTa.value = d.problems; advTa.value = d.advice; }
+      else { const d = buildAutoAdvice(staff, latestRec, targetYear); probTa.value = d.problems; advTa.value = d.advice; }
 
       const fullCols = [['น้ำหนัก','weight_kg'],['BMI','bmi'],['รอบเอว','waist_cm'],['ความดัน','bp_text'],['Hb','hb'],['Hct','hct'],['WBC','wbc'],['Platelet','plt'],['MCV','mcv'],['FBS','fbs'],['Chol','chol'],['TG','tg'],['LDL','ldl'],['HDL','hdl'],['Uric','uric_acid'],['UA pH','ua_ph'],['UA Sp.gr.','ua_spgr'],['UA Protein','ua_protein'],['UA Sugar','ua_sugar'],['UA RBC','ua_rbc'],['UA WBC','ua_wbc'],['BUN','bun'],['Cr.','cr'],['GFR','gfr'],['SGOT','sgot'],['SGPT','sgpt'],['Alk. Phos','alp'],['CXR','cxr'],['ออกกำลังกาย','exercise'],['ความเห็นแพทย์','doctor_note']];
       document.getElementById('indFullLabTable').innerHTML = allRecs.length ? `<table class="w-full text-xs border-collapse bg-white"><thead><tr class="bg-slate-200 text-slate-800"><th class="p-1.5 border text-left">รายการตรวจ</th>${allRecs.map(r => `<th class="p-1.5 border text-center whitespace-nowrap">ปี ${r.year_be} <button onclick="openRecordModal('${staff.id}', ${r.year_be})" class="ml-1 text-amber-700" title="แก้ไขปี ${r.year_be}">✏️</button></th>`).join('')}</tr></thead><tbody>${fullCols.map(([lbl, key]) => `<tr class="hover:bg-slate-50"><td class="p-1.5 border font-semibold text-slate-700">${lbl}</td>${allRecs.map(r => { const v = r[key], bad = (key === 'ua_spgr' && v != null && (v > 1.06 || v < 0.99)); return `<td class="p-1.5 border text-center ${bad ? 'bg-amber-100 text-red-700 font-bold' : ''}">${v ?? '-'}</td>`; }).join('')}</tr>`).join('')}</tbody></table>` : `<p class="text-xs text-slate-400">ยังไม่มีข้อมูลผลตรวจ</p>`;
@@ -1188,9 +1268,9 @@
       document.getElementById(tableId).innerHTML = `<table class="w-full text-[11px] border-collapse bg-white text-center"><thead><tr class="bg-slate-100"><th class="border border-slate-300 px-1.5 py-0.5 text-left">ค่าตรวจ</th>${labels.map(l => `<th class="border border-slate-300 px-1 py-0.5">${l.replace('ปี ', '')}</th>`).join('')}</tr></thead><tbody>${seriesList.map(s => `<tr><td class="border border-slate-300 px-1.5 py-0.5 text-left font-semibold whitespace-nowrap"><span class="inline-block w-2 h-2 rounded-full mr-1" style="background:${s.color}"></span>${s.label}</td>${s.data.map(v => `<td class="border border-slate-300 px-1 py-0.5">${v ?? '-'}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     }
 
-    function buildAutoAdvice(staff, rec) {
+    function buildAutoAdvice(staff, rec, targetYear = null) {
       const probs = [], advs = [];
-      if (!rec) return { problems: 'ยังไม่มีผลตรวจสุขภาพในปีล่าสุด', advice: 'กรุณาเข้ารับการตรวจสุขภาพประจำปีตามกำหนด' };
+      if (!rec) return { problems: targetYear ? `ยังไม่มีผลตรวจสุขภาพประจำปี พ.ศ. ${targetYear}` : 'ยังไม่มีผลตรวจสุขภาพในปีที่เลือก', advice: 'กรุณาเข้ารับการตรวจสุขภาพประจำปีตามกำหนด หรือบันทึกผลตรวจเข้าระบบ' };
       const ev = evaluateClinical(staff, rec, rec.year_be), r = ev.rulesUsed, waistTarget = (staff.gender || '').includes('ชาย') ? r.waist_m : r.waist_f;
       if (ev.waistVal || ['over', 'obese1', 'obese2'].includes(ev.bmiCol)) { probs.push(ev.waistVal ? 'รอบเอวเกิน / น้ำหนักเกินเกณฑ์' : 'ค่า BMI เกินเกณฑ์'); advs.push(`ดูแลรอบเอว < ${waistTarget} ซม. ออกกำลังกายอย่างน้อย 3 ครั้ง/สัปดาห์ ครั้งละ 30 นาที`); }
       if (ev.chol || ev.tg) { probs.push('ไขมันในเลือดสูง'); advs.push(`ลดของทอด กะทิ หนังสัตว์ คุม Chol < ${r.chol_lvl1} mg% และ TG < ${r.tg_lvl1} mg%`); }
@@ -1205,26 +1285,30 @@
       return { problems: probs.map((p, i) => `${i + 1}. ${p}`).join('\n'), advice: advs.map((a, i) => `${i + 1}. ${a}`).join('\n') };
     }
     function autoGenerateAdviceForCurrent() {
-      const id = document.getElementById('individualStaffSelect').value, st = staffList.find(s => s.id === id), recs = getPersonRecords(id, 99);
-      const d = buildAutoAdvice(st, recs[recs.length - 1]);
+      const id = document.getElementById('individualStaffSelect').value, st = staffList.find(s => s.id === id);
+      const targetYear = Number(document.getElementById('individualYearSelect').value || document.getElementById('onePageYearSelect').value || 2569);
+      const rec = healthRecords.find(r => r.staff_id === id && Number(r.year_be) === targetYear) || null;
+      const d = buildAutoAdvice(st, rec, targetYear);
       document.getElementById('indProblemsText').value = d.problems; document.getElementById('indAdviceText').value = d.advice;
-      showToast('สร้างร่างคำแนะนำแล้ว กดบันทึกเพื่อเก็บข้อมูล', 'info');
+      showToast(`สร้างร่างคำแนะนำจากผลปี พ.ศ. ${targetYear} แล้ว กดบันทึกเพื่อเก็บข้อมูล`, 'info');
     }
     async function saveIndividualNotes() {
-      const id = document.getElementById('individualStaffSelect').value, recs = getPersonRecords(id, 99), latest = recs[recs.length - 1];
-      if (!latest) return showToast('ยังไม่มีผลตรวจรายปีให้บันทึกโน้ต', 'error');
+      const id = document.getElementById('individualStaffSelect').value;
+      const targetYear = Number(document.getElementById('individualYearSelect').value || document.getElementById('onePageYearSelect').value || 2569);
+      const rec = healthRecords.find(r => r.staff_id === id && Number(r.year_be) === targetYear) || null;
+      if (!rec) return showToast(`ยังไม่มีผลตรวจปี พ.ศ. ${targetYear} ให้บันทึกคำแนะนำ`, 'error');
       const problems_text = document.getElementById('indProblemsText').value.trim(), advice_text = document.getElementById('indAdviceText').value.trim();
-      if (isLocalMode) { latest.problems_text = problems_text; latest.advice_text = advice_text; saveLocalStorageData(); return showToast('บันทึกคำแนะนำแล้ว (Local)', 'success'); }
-      const { error } = await sbClient.from('health_records').update({ problems_text, advice_text }).eq('id', latest.id);
+      if (isLocalMode) { rec.problems_text = problems_text; rec.advice_text = advice_text; saveLocalStorageData(); return showToast(`บันทึกคำแนะนำปี ${targetYear} แล้ว (Local)`, 'success'); }
+      const { error } = await sbClient.from('health_records').update({ problems_text, advice_text }).eq('id', rec.id);
       if (error) return showToast('บันทึกไม่สำเร็จ: ' + error.message, 'error');
-      latest.problems_text = problems_text; latest.advice_text = advice_text; showToast('บันทึกคำแนะนำลง Supabase แล้ว', 'success');
+      rec.problems_text = problems_text; rec.advice_text = advice_text; showToast(`บันทึกคำแนะนำปี ${targetYear} ลง Supabase แล้ว`, 'success');
     }
 
     // 8. QUICK-EDIT RECORD MODAL
     function openEditLatestForCurrent() {
       const id = document.getElementById('individualStaffSelect').value; if (!id) return;
-      const recs = getPersonRecords(id, 99);
-      openRecordModal(id, recs.length ? recs[recs.length - 1].year_be : Number(document.getElementById('onePageYearSelect').value || 2568));
+      const targetYear = Number(document.getElementById('individualYearSelect').value || document.getElementById('onePageYearSelect').value || 2569);
+      openRecordModal(id, targetYear);
     }
     function openAddNewYearForCurrent() {
       const id = document.getElementById('individualStaffSelect').value; if (!id) return;
@@ -1506,7 +1590,7 @@
       finally { btn.disabled = false; btn.innerHTML = `<i data-lucide="database-zap" class="w-4 h-4"></i> ยืนยันนำเข้าข้อมูลทั้งหมด`; lucide.createIcons(); }
     }
 
-    // 12. CSV & FIXED POWERPOINT (.PPTX) EXPORTER
+    // 12. CSV & FIXED POWERPOINT (.PPTX) EXPORTER (NO ZERO-DROPS, NO OVERLAP/OVERFLOW)
     function exportOnePageCSV() {
       const { year, rows } = getOnePageRows();
       const lines = [['ลำดับ','ชื่อ-นามสกุล','กรุ๊ปเลือด','สถานะ','BMI','รอบเอว','ความดัน','UA_Protein','UA_Sugar','UA_RBC','UA_WBC','Hb','ตับ','GFR','Chol','TG','Uric','CXR','ออกกำลังกาย','สูบบุหรี่','แอลกอฮอล์','โรคเรื้อรัง','ภาวะสุขภาพ'].join(',')];
@@ -1525,15 +1609,23 @@
       return baseSize;
     }
 
-    function addIndividualSlideToPptx(pptx, staff, recs, theme = 'modern', overrideNotes = null) {
-      const slide = pptx.addSlide(), latestRec = recs[recs.length - 1] || null, lastN = recs.slice(-4);
-      const latestYear = latestRec?.year_be || 2568, latestEval = evaluateClinical(staff, latestRec, latestYear), refInfo = getRulesForYear(latestYear);
-      const draft = buildAutoAdvice(staff, latestRec);
-      const probText = overrideNotes?.problems ?? latestRec?.problems_text ?? draft.problems;
-      const advText = overrideNotes?.advice ?? latestRec?.advice_text ?? draft.advice;
+    function addIndividualSlideToPptx(pptx, staff, recs, theme = 'modern', overrideNotes = null, targetYear = null) {
+      const slide = pptx.addSlide();
+      const yr = Number(targetYear || (recs.length ? recs[recs.length - 1].year_be : 2569));
+      const recsUpTo = recs.filter(r => Number(r.year_be) <= yr);
+      const lastN = recsUpTo.slice(-4);
+      // STRICTLY use the record of targetYear (do NOT substitute older year into KPIs/Advice)
+      const targetRec = recsUpTo.find(r => Number(r.year_be) === yr) || null;
+      const latestEval = evaluateClinical(staff, targetRec, yr), refInfo = getRulesForYear(yr);
+      const draft = buildAutoAdvice(staff, targetRec, yr);
+      const probText = overrideNotes?.problems ?? targetRec?.problems_text ?? draft.problems;
+      const advText = overrideNotes?.advice ?? targetRec?.advice_text ?? draft.advice;
       const initials = (staff.nickname || staff.full_name || '?').replace(/^(น\.ส\.|นาง|นาย)\s*/, '').slice(0, 2);
       const bgFill = ({ A: 'FFF200', B: 'F472B6', O: '38BDF8', AB: 'C084FC' })[(staff.blood_group || '').toUpperCase()] || 'E2E8F0';
       const chartLabels = lastN.map(r => `ปี ${r.year_be}`);
+      const ruleFooterTxt = refInfo.isExact
+        ? `อ้างอิงเกณฑ์ผลแล็บปี พ.ศ. ${yr}`
+        : `อิงเกณฑ์ผลแล็บปี พ.ศ. ${refInfo.sourceYear || yr}`;
 
       if (theme === 'modern' || theme === 'wellness') {
         const isWell = theme === 'wellness';
@@ -1548,32 +1640,34 @@
         slide.addText(`${staff.position || 'เจ้าหน้าที่ SICU 1'}  •  HN ${staff.hn}  •  สูง ${staff.height_cm || '-'} ซม.`, { x: 1.48, y: 0.54, w: 4.45, h: 0.26, fontSize: 12, color: isWell ? '40916C' : 'CCFBF1', fontFace: 'TH Sarabun New' });
         slide.addShape(pptx.ShapeType.roundRect, { x: 1.48, y: 0.86, w: 1.42, h: 0.3, rectRadius: 0.12, fill: { color: bgFill } });
         slide.addText(`Group ${staff.blood_group || '-'}`, { x: 1.48, y: 0.86, w: 1.42, h: 0.3, align: 'center', valign: 'middle', fontSize: 12.5, bold: true, color: '0F172A', fontFace: 'TH Sarabun New' });
-        const tenureStr = recs.length ? `ประวัติ ${recs.length} ปี (${recs[0].year_be}–${recs[recs.length - 1].year_be})` : 'ยังไม่มีผลตรวจ';
-        slide.addShape(pptx.ShapeType.roundRect, { x: 3.0, y: 0.86, w: 2.35, h: 0.3, rectRadius: 0.12, fill: { color: isWell ? 'FFFFFF' : '155E75' } });
-        slide.addText(tenureStr, { x: 3.0, y: 0.86, w: 2.35, h: 0.3, align: 'center', valign: 'middle', fontSize: 11.5, bold: true, color: isWell ? '1B4332' : 'E0F2FE', fontFace: 'TH Sarabun New' });
+        const tenureStr = targetRec
+          ? `รายงานปี ${yr} (ประวัติ ${recsUpTo.length} ปี)`
+          : `ยังไม่มีผลตรวจปี ${yr}`;
+        slide.addShape(pptx.ShapeType.roundRect, { x: 3.0, y: 0.86, w: 2.55, h: 0.3, rectRadius: 0.12, fill: { color: targetRec ? (isWell ? 'FFFFFF' : '155E75') : 'FEF3C7' } });
+        slide.addText(tenureStr, { x: 3.0, y: 0.86, w: 2.55, h: 0.3, align: 'center', valign: 'middle', fontSize: 11.5, bold: true, color: targetRec ? (isWell ? '1B4332' : 'E0F2FE') : '92400E', fontFace: 'TH Sarabun New' });
 
         const thColor = isWell ? '2D6A4F' : '1E293B';
         const tHead = [{ text: 'ข้อมูลพื้นฐาน', options: { fill: thColor, color: 'FFFFFF', bold: true, align: 'left' } }, ...(lastN.length ? lastN.map(r => ({ text: `ปี ${String(r.year_be).slice(-2)}`, options: { fill: thColor, color: 'FFFFFF', bold: true, align: 'center' } })) : [{ text: '-', options: { fill: thColor, color: 'FFFFFF', align: 'center' } }])];
         const mkRow = (lbl, fn, shade) => [{ text: lbl, options: { fill: shade ? 'F1F5F9' : 'FFFFFF', bold: true, color: '1E293B' } }, ...(lastN.length ? lastN.map(r => ({ text: String(fn(r) ?? '-'), options: { fill: shade ? 'F1F5F9' : 'FFFFFF', align: 'center', color: '0F172A' } })) : [{ text: '-', options: { align: 'center' } }])];
         slide.addTable([tHead, mkRow('น้ำหนัก / BMI', r => `${r.weight_kg ?? '-'} / ${r.bmi != null ? Number(r.bmi).toFixed(1) : '-'}`, true), mkRow('รอบเอว / BP', r => `${r.waist_cm ?? '-'} / ${r.bp_text || '-'}`, false)], { x: 6.05, y: 0.14, w: 6.93, h: 1.02, rowH: 0.34, fontFace: 'TH Sarabun New', fontSize: 12, border: { type: 'solid', pt: 0.5, color: 'CBD5E1' }, valign: 'middle' });
 
-        // Row 2: 6 KPI Cards (y: 1.42 -> 2.00)
+        // Row 2: 6 KPI Cards (STRICTLY targetRec of yr)
         const pillC = (l) => l === 3 ? { bg: 'FEE2E2', bd: 'EF4444', tx: '991B1B', st: 'ผิดปกติมาก' } : (l === 2 ? { bg: 'FFEDD5', bd: 'F97316', tx: '9A3412', st: 'ปานกลาง' } : (l === 1 ? { bg: 'FEF3C7', bd: 'F59E0B', tx: '92400E', st: 'เฝ้าระวัง' } : { bg: 'ECFDF5', bd: '10B981', tx: '065F46', st: 'ปกติ' }));
         [
-          { t: 'BMI', v: latestRec?.bmi != null ? Number(latestRec.bmi).toFixed(1) : '-', l: latestEval.bmiLvl },
-          { t: 'ความดัน', v: latestRec?.bp_text || '-', l: latestEval.bpLvl },
-          { t: 'Cholesterol', v: latestRec?.chol ?? '-', l: latestEval.cholLvl },
-          { t: 'Hb (เลือด)', v: latestRec?.hb ?? '-', l: latestEval.anemiaLvl },
-          { t: 'GFR (ไต)', v: latestRec?.gfr ?? '-', l: latestEval.gfrLvl },
-          { t: 'ตับ SGOT/PT', v: (latestRec?.sgot != null || latestRec?.sgpt != null) ? `${latestRec.sgot ?? '-'}/${latestRec.sgpt ?? '-'}` : '-', l: latestEval.liverLvl }
+          { t: 'BMI', v: targetRec?.bmi != null ? Number(targetRec.bmi).toFixed(1) : '-', l: latestEval.bmiLvl },
+          { t: 'ความดัน', v: targetRec?.bp_text || '-', l: latestEval.bpLvl },
+          { t: 'Cholesterol', v: targetRec?.chol ?? '-', l: latestEval.cholLvl },
+          { t: 'Hb (เลือด)', v: targetRec?.hb ?? '-', l: latestEval.anemiaLvl },
+          { t: 'GFR (ไต)', v: targetRec?.gfr ?? '-', l: latestEval.gfrLvl },
+          { t: 'ตับ SGOT/PT', v: (targetRec?.sgot != null || targetRec?.sgpt != null) ? `${targetRec.sgot ?? '-'}/${targetRec.sgpt ?? '-'}` : '-', l: latestEval.liverLvl }
         ].forEach((kp, i) => {
-          const pc = kp.v === '-' ? { bg: 'F1F5F9', bd: 'CBD5E1', tx: '64748B', st: '-' } : pillC(kp.l), xPos = 0.35 + i * 2.13;
+          const pc = kp.v === '-' ? { bg: 'F1F5F9', bd: 'CBD5E1', tx: '64748B', st: targetRec ? '-' : `ไม่มีผลปี ${String(yr).slice(-2)}` } : pillC(kp.l), xPos = 0.35 + i * 2.13;
           slide.addShape(pptx.ShapeType.roundRect, { x: xPos, y: 1.42, w: 2.0, h: 0.58, rectRadius: 0.08, fill: { color: pc.bg }, line: { color: pc.bd, width: 1 } });
-          slide.addText(`${kp.t} • ${pc.st}`, { x: xPos + 0.08, y: 1.44, w: 1.84, h: 0.2, fontSize: 10, bold: true, color: pc.tx, fontFace: 'TH Sarabun New' });
+          slide.addText(`${kp.t} • ${pc.st}`, { x: xPos + 0.08, y: 1.44, w: 1.84, h: 0.2, fontSize: 9.5, bold: true, color: pc.tx, fontFace: 'TH Sarabun New' });
           slide.addText(String(kp.v), { x: xPos + 0.08, y: 1.64, w: 1.84, h: 0.32, fontSize: 16.5, bold: true, color: '0F172A', fontFace: 'TH Sarabun New' });
         });
 
-        // Row 3: 3 Chart Cards (y: 2.10 -> 5.08; ใช้ null แทน 0 เพื่อไม่ให้เส้นกราฟตกลงศูนย์ในปีที่ไม่ได้ตรวจ)
+        // Row 3: 3 Chart Cards (up to targetYear, null for missing years)
         const pal = isWell ? ['0F766E', 'E76F51', '52B788'] : ['0284C7', 'E11D48', '16A34A'];
         [
           { title: `ไขมันในเลือด (Chol < ${refInfo.rules.chol_lvl1})`, x: 0.35, series: [{ name: 'Chol', labels: chartLabels, values: lastN.map(r => r.chol ?? null), color: pal[0], raw: lastN.map(r => r.chol) }, { name: 'TG', labels: chartLabels, values: lastN.map(r => r.tg ?? null), color: pal[1], raw: lastN.map(r => r.tg) }] },
@@ -1598,13 +1692,12 @@
           }
         });
 
-        // Row 4: Problems & Advice Cards (y: 5.20 -> 7.14, ย่อฟอนต์อัตโนมัติ + shrink-to-fit ไม่ล้นกรอบ)
-        const pFs = calcBoxFontSize(probText, 12);
-        const aFs = calcBoxFontSize(advText, 12);
+        // Row 4: Problems & Advice Cards
+        const pFs = calcBoxFontSize(probText, 12), aFs = calcBoxFontSize(advText, 12);
         slide.addShape(pptx.ShapeType.roundRect, { x: 0.35, y: 5.20, w: 4.85, h: 1.94, rectRadius: 0.08, fill: { color: isWell ? 'FFF5F2' : 'FFFFFF' }, line: { color: isWell ? 'FDBA74' : 'FDA4AF', width: 1 } });
         slide.addShape(pptx.ShapeType.rect, { x: 0.35, y: 5.20, w: 0.1, h: 1.94, fill: { color: isWell ? 'EA580C' : 'E11D48' } });
         slide.addText([
-          { text: 'ประเด็นสุขภาพที่ต้องติดตาม\n', options: { bold: true, fontSize: 13.5, color: isWell ? '9A3412' : 'BE123C', paraSpaceAfter: 2 } },
+          { text: `ประเด็นสุขภาพที่ต้องติดตาม (ปี ${yr})\n`, options: { bold: true, fontSize: 13.5, color: isWell ? '9A3412' : 'BE123C', paraSpaceAfter: 2 } },
           { text: probText, options: { fontSize: pFs, color: '1E293B', paraSpaceAfter: 1 } }
         ], { x: 0.52, y: 5.26, w: 4.58, h: 1.82, valign: 'top', fit: 'shrink', fontFace: 'TH Sarabun New' });
 
@@ -1615,8 +1708,7 @@
           { text: advText, options: { fontSize: aFs, color: '1E293B', paraSpaceAfter: 1 } }
         ], { x: 5.58, y: 5.26, w: 7.30, h: 1.82, valign: 'top', fit: 'shrink', fontFace: 'TH Sarabun New' });
 
-        // Footer (y: 7.20 -> 7.42)
-        slide.addText(`หอผู้ป่วยหนักศัลยกรรม 1 โรงพยาบาลอุดรธานี • อ้างอิงเกณฑ์ผลแล็บปี พ.ศ. ${refInfo.sourceYear || latestYear}`, { x: 0.35, y: 7.20, w: 12.63, h: 0.22, fontSize: 9.5, color: '94A3B8', align: 'right', fontFace: 'TH Sarabun New' });
+        slide.addText(`หอผู้ป่วยหนักศัลยกรรม 1 โรงพยาบาลอุดรธานี • รายงานปี พ.ศ. ${yr} • ${ruleFooterTxt}`, { x: 0.35, y: 7.20, w: 12.63, h: 0.22, fontSize: 9.5, color: '94A3B8', align: 'right', fontFace: 'TH Sarabun New' });
         return;
       }
 
@@ -1647,7 +1739,7 @@
       });
       const cpFs = calcBoxFontSize(probText, 13), caFs = calcBoxFontSize(advText, 13);
       slide.addShape(pptx.ShapeType.rect, { x: 0.35, y: 5.15, w: 4.9, h: 2.1, fill: { color: 'C0504D' } });
-      slide.addText([{ text: 'ปัญหา\n', options: { bold: true, underline: true, fontSize: 15.5 } }, { text: probText, options: { fontSize: cpFs } }], { x: 0.48, y: 5.22, w: 4.65, h: 1.96, color: 'FFFFFF', valign: 'top', fit: 'shrink', fontFace: 'TH Sarabun New' });
+      slide.addText([{ text: `ปัญหา (ปี ${yr})\n`, options: { bold: true, underline: true, fontSize: 15.5 } }, { text: probText, options: { fontSize: cpFs } }], { x: 0.48, y: 5.22, w: 4.65, h: 1.96, color: 'FFFFFF', valign: 'top', fit: 'shrink', fontFace: 'TH Sarabun New' });
       slide.addShape(pptx.ShapeType.rect, { x: 5.45, y: 5.15, w: 7.5, h: 2.1, fill: { color: '4BACC6' } });
       slide.addText([{ text: 'การปฏิบัติตัว\n', options: { bold: true, underline: true, fontSize: 15.5 } }, { text: advText, options: { fontSize: caFs } }], { x: 5.58, y: 5.22, w: 7.25, h: 1.96, color: 'FFFFFF', valign: 'top', fit: 'shrink', fontFace: 'TH Sarabun New' });
     }
@@ -1655,39 +1747,64 @@
     async function exportCurrentPersonPPTX() {
       const id = document.getElementById('individualStaffSelect').value, staff = staffList.find(s => s.id === id);
       if (!staff) return showToast('ไม่พบข้อมูลเจ้าหน้าที่', 'error');
+      const targetYear = Number(document.getElementById('individualYearSelect').value || document.getElementById('onePageYearSelect').value || 2569);
       const theme = document.getElementById('individualSlideTheme').value || 'modern', pptx = new PptxGenJS();
       pptx.layout = 'LAYOUT_WIDE';
-      addIndividualSlideToPptx(pptx, staff, getPersonRecords(staff.id, 99), theme, { problems: document.getElementById('indProblemsText').value.trim(), advice: document.getElementById('indAdviceText').value.trim() });
-      await pptx.writeFile({ fileName: `สุขภาพรายบุคคล_${staff.full_name}_${theme}.pptx` });
-      showToast('สร้างไฟล์ PowerPoint รายบุคคลแล้ว', 'success');
+      addIndividualSlideToPptx(pptx, staff, getPersonRecords(staff.id, 99, targetYear), theme, {
+        problems: document.getElementById('indProblemsText').value.trim(),
+        advice: document.getElementById('indAdviceText').value.trim()
+      }, targetYear);
+      await pptx.writeFile({ fileName: `สุขภาพรายบุคคล_${staff.full_name}_ปี${targetYear}_${theme}.pptx` });
+      showToast(`สร้างไฟล์ PowerPoint ปี ${targetYear} รายบุคคลแล้ว`, 'success');
     }
 
     async function exportAllPPTX() {
       const { year, rows } = getOnePageRows(); if (!rows.length) return showToast('ยังไม่มีข้อมูลสำหรับส่งออก', 'error');
-      const theme = document.getElementById('batchSlideTheme').value || 'modern', activeRows = rows.filter(r => !r.notJoinedYet);
+      const theme = document.getElementById('batchSlideTheme').value || 'modern';
+      const activeRows = rows.filter(r => !r.notJoinedYet);
+      const checkedCount = activeRows.filter(r => r.rec != null).length;
+      const refInfo = getRulesForYear(year);
+      const ruleTxt = refInfo.isExact ? `อ้างอิงเกณฑ์ผลแล็บปี พ.ศ. ${year}` : `อิงเกณฑ์ผลแล็บปี พ.ศ. ${refInfo.sourceYear || year}`;
       showToast('กำลังสร้างไฟล์ PowerPoint ทั้งตึก...', 'info');
       const pptx = new PptxGenJS(); pptx.layout = 'LAYOUT_WIDE';
 
+      // Slide 1: Cover
       const s1 = pptx.addSlide(); s1.background = { color: theme === 'wellness' ? '1B4332' : '0F4C5C' };
-      s1.addText('รายงานผลการตรวจสุขภาพประจำปีเจ้าหน้าที่', { x: 0.8, y: 2.1, w: 11.7, h: 1.0, fontSize: 38, bold: true, color: 'FFFFFF', align: 'center', fontFace: 'TH Sarabun New' });
-      s1.addText(`หอผู้ป่วยหนักศัลยกรรม 1 (SICU 1) โรงพยาบาลอุดรธานี ประจำปี พ.ศ. ${year}`, { x: 0.8, y: 3.2, w: 11.7, h: 0.8, fontSize: 24, color: 'CCFBF1', align: 'center', fontFace: 'TH Sarabun New' });
-      const refInfo = getRulesForYear(year);
-      s1.addText(`เจ้าหน้าที่ปฏิบัติงานในปีนี้ ${activeRows.length} คน  •  เกณฑ์อ้างอิงปี พ.ศ. ${refInfo.sourceYear || year}`, { x: 0.8, y: 4.2, w: 11.7, h: 0.5, fontSize: 17, color: 'FDE68A', align: 'center', fontFace: 'TH Sarabun New' });
+      s1.addText('รายงานผลการตรวจสุขภาพประจำปีเจ้าหน้าที่', { x: 0.8, y: 2.0, w: 11.7, h: 1.0, fontSize: 38, bold: true, color: 'FFFFFF', align: 'center', fontFace: 'TH Sarabun New' });
+      s1.addText(`หอผู้ป่วยหนักศัลยกรรม 1 (SICU 1) โรงพยาบาลอุดรธานี ประจำปี พ.ศ. ${year}`, { x: 0.8, y: 3.1, w: 11.7, h: 0.8, fontSize: 24, color: 'CCFBF1', align: 'center', fontFace: 'TH Sarabun New' });
+      s1.addText(`ตรวจแล้ว ${checkedCount} / ${activeRows.length} คน  •  ${ruleTxt}`, { x: 0.8, y: 4.15, w: 11.7, h: 0.5, fontSize: 17, color: 'FDE68A', align: 'center', fontFace: 'TH Sarabun New' });
 
+      // Slide 2: Ward Summary Bar Chart + 4x2 WHO HAS EACH RISK Cards!
       const s2 = pptx.addSlide();
-      s2.addText(`สรุปภาพรวมความเสี่ยงสุขภาพเจ้าหน้าที่ SICU 1 ประจำปี พ.ศ. ${year}`, { x: 0.5, y: 0.3, w: 12.3, h: 0.5, fontSize: 22, bold: true, color: '0F4C5C', fontFace: 'TH Sarabun New' });
-      const stats = {
-        'BMI เกิน': activeRows.filter(r => ['over','obese1','obese2'].includes(r.eval.bmiCol)).length,
-        'รอบเอวเกิน': activeRows.filter(r => r.eval.waistVal).length,
-        'Chol สูง': activeRows.filter(r => r.eval.chol).length,
-        'ความดันสูง/เสี่ยง': activeRows.filter(r => ['risk','high'].includes(r.eval.bpCol)).length,
-        'โลหิตจาง': activeRows.filter(r => r.eval.anemia).length,
-        'ตับผิดปกติ': activeRows.filter(r => r.eval.liver).length,
-        'GFR ผิดปกติ': activeRows.filter(r => r.eval.gfr).length,
-        'UA ผิดปกติ': activeRows.filter(r => r.eval.uaProtein || r.eval.uaSugar || r.eval.uaRbc || r.eval.uaWbc).length
-      };
-      s2.addChart(pptx.ChartType.bar, [{ name: 'จำนวน (คน)', labels: Object.keys(stats), values: Object.values(stats) }], { x: 0.6, y: 1.0, w: 12.1, h: 5.8, barDir: 'col', chartColors: [theme === 'wellness' ? '2D6A4F' : '0F766E'], showValue: true, dataLabelFontSize: 14, catAxisLabelFontSize: 12, valAxisLabelFontSize: 12, showLegend: false });
+      s2.background = { color: 'F8FAFC' };
+      s2.addText(`สรุปภาพรวมความเสี่ยงสุขภาพเจ้าหน้าที่ SICU 1 ประจำปี พ.ศ. ${year} (ตรวจแล้ว ${checkedCount}/${activeRows.length} คน)`, { x: 0.35, y: 0.18, w: 12.63, h: 0.45, fontSize: 20, bold: true, color: '0F4C5C', fontFace: 'TH Sarabun New' });
+      const breakdown = buildRiskBreakdown(activeRows);
+      s2.addChart(pptx.ChartType.bar, [{ name: 'จำนวน (คน)', labels: breakdown.map(c => c.label), values: breakdown.map(c => c.items.length) }], {
+        x: 0.35, y: 0.68, w: 12.63, h: 2.82, barDir: 'col',
+        chartColors: [theme === 'wellness' ? '2D6A4F' : '0F766E'],
+        showValue: true, dataLabelFontSize: 12, catAxisLabelFontSize: 10.5, valAxisLabelFontSize: 10, showLegend: false,
+        valGridLine: { color: 'E2E8F0', size: 0.5 }
+      });
 
+      // 4x2 Risk Breakdown Name Cards below chart (y: 3.64 -> 7.12)
+      breakdown.forEach((cat, idx) => {
+        const col = idx % 4, row = Math.floor(idx / 4);
+        const cx = 0.35 + col * 3.19, cy = 3.64 + row * 1.76, cw = 3.05, ch = 1.66;
+        const hasRisk = cat.items.length > 0;
+        const maxLvl = hasRisk ? Math.max(...cat.items.map(i => i.lvl)) : 0;
+        const accentHex = !hasRisk ? '10B981' : (maxLvl === 3 ? 'EF4444' : (maxLvl === 2 ? 'F97316' : 'F59E0B'));
+        s2.addShape(pptx.ShapeType.roundRect, { x: cx, y: cy, w: cw, h: ch, rectRadius: 0.06, fill: { color: 'FFFFFF' }, line: { color: 'CBD5E1', width: 0.7 } });
+        s2.addShape(pptx.ShapeType.rect, { x: cx, y: cy, w: cw, h: 0.07, fill: { color: accentHex } });
+        s2.addText(`${cat.label} (${cat.items.length} คน)`, { x: cx + 0.08, y: cy + 0.1, w: cw - 0.16, h: 0.26, fontSize: 11.5, bold: true, color: hasRisk ? '0F172A' : '065F46', fontFace: 'TH Sarabun New' });
+        const namesBody = hasRisk
+          ? cat.items.map((it, n) => `${n + 1}. ${it.shortName} (${it.val})`).join('  ')
+          : 'ไม่มีผู้ผิดปกติ ✓';
+        const nfs = cat.items.length >= 9 ? 8.5 : (cat.items.length >= 6 ? 9.5 : 10.5);
+        s2.addText(namesBody, { x: cx + 0.08, y: cy + 0.38, w: cw - 0.16, h: ch - 0.44, fontSize: nfs, color: hasRisk ? '334155' : '059669', valign: 'top', fit: 'shrink', fontFace: 'TH Sarabun New' });
+      });
+      s2.addText(`หอผู้ป่วยหนักศัลยกรรม 1 โรงพยาบาลอุดรธานี • ข้อมูลเฉพาะปี พ.ศ. ${year} • ${ruleTxt}`, { x: 0.35, y: 7.20, w: 12.63, h: 0.22, fontSize: 9.5, color: '94A3B8', align: 'right', fontFace: 'TH Sarabun New' });
+
+      // Slide 3+: One Page Table
       const chunkSize = 12, lvlHex = (l) => l === 3 ? 'EF2323' : (l === 2 ? 'EA7C17' : (l === 1 ? 'FDE4C8' : 'FFFFFF')), lvlTxt = (l) => l === 3 ? 'FFFFFF' : '0F172A';
       for (let start = 0; start < activeRows.length; start += chunkSize) {
         const chunk = activeRows.slice(start, start + chunkSize), sTbl = pptx.addSlide();
@@ -1713,21 +1830,59 @@
         sTbl.addTable([hdr, ...body], { x: 0.25, y: 0.68, w: 12.8, colW: [0.45,2.25,0.4,0.72,0.6,0.9,1.35,0.62,0.85,0.68,0.72,0.72,0.64,1.9], fontFace: 'TH Sarabun New', fontSize: 10.5, border: { type: 'solid', pt: 0.5, color: '64748B' }, valign: 'middle' });
       }
 
-      activeRows.forEach(item => addIndividualSlideToPptx(pptx, item.staff, getPersonRecords(item.staff.id, 99), theme));
+      // Individual Slides (STRICTLY locked to selected year)
+      activeRows.forEach(item => addIndividualSlideToPptx(pptx, item.staff, getPersonRecords(item.staff.id, 99, year), theme, null, year));
       await pptx.writeFile({ fileName: `รายงานสุขภาพประจำปี_SICU1_${year}_${theme}.pptx` });
-      showToast('ส่งออก PowerPoint ทั้งตึกเรียบร้อยแล้ว!', 'success');
+      showToast(`ส่งออก PowerPoint ปี ${year} ทั้งตึกเรียบร้อยแล้ว!`, 'success');
     }
 
-    // 13. FULLSCREEN PRESENTATION MODE (IN-APP SLIDESHOW)
+    // 13. FULLSCREEN PRESENTATION MODE (STRICT YEAR + INTERACTIVE RISK BREAKDOWN)
+    const barValueLabelsPlugin = {
+      id: 'barValueLabels',
+      afterDatasetsDraw(chart) {
+        const { ctx } = chart;
+        ctx.save();
+        ctx.font = 'bold 13px Sarabun, sans-serif';
+        ctx.fillStyle = '#0f172a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        chart.data.datasets.forEach((ds, di) => {
+          const meta = chart.getDatasetMeta(di);
+          meta.data.forEach((bar, i) => {
+            const val = ds.data[i];
+            if (val != null) ctx.fillText(`${val} คน`, bar.x, bar.y - 4);
+          });
+        });
+        ctx.restore();
+      }
+    };
+
     function openPresentationMode(scope = 'all') {
-      const { year, rows } = getOnePageRows();
-      const activeRows = rows.filter(r => !r.notJoinedYet);
+      const targetYear = scope === 'current'
+        ? Number(document.getElementById('individualYearSelect').value || document.getElementById('onePageYearSelect').value || 2569)
+        : Number(document.getElementById('onePageYearSelect').value || 2569);
+
+      // Build rows strictly for targetYear
+      const activeRows = [];
+      staffList.filter(s => s.is_active !== false).forEach(staff => {
+        const rec = healthRecords.find(r => r.staff_id === staff.id && Number(r.year_be) === targetYear) || null;
+        const startYr = getStaffEarliestYear(staff);
+        const notJoinedYet = !rec && startYr && targetYear < startYr;
+        if (notJoinedYet) return;
+        activeRows.push({ staff, rec, notJoinedYet: false, eval: evaluateClinical(staff, rec, targetYear) });
+      });
       if (!activeRows.length) return showToast('ยังไม่มีข้อมูลสำหรับนำเสนอ', 'error');
 
+      const checkedCount = activeRows.filter(r => r.rec != null).length;
       presSlides = [
-        { type: 'cover', title: `หน้าปก (ปี พ.ศ. ${year})`, year, count: activeRows.length },
-        { type: 'summary', title: `สรุปภาพรวมความเสี่ยง ปี ${year}`, year, rows: activeRows },
-        ...activeRows.map((item, i) => ({ type: 'person', title: `${i + 1}. ${item.staff.full_name}`, staff: item.staff, year }))
+        { type: 'cover', title: `หน้าปก (ปี พ.ศ. ${targetYear})`, year: targetYear, checkedCount, totalCount: activeRows.length },
+        { type: 'summary', title: `สรุปภาพรวมความเสี่ยง ปี ${targetYear}`, year: targetYear, rows: activeRows, checkedCount, totalCount: activeRows.length },
+        ...activeRows.map((item, i) => ({
+          type: 'person',
+          title: `${i + 1}. ${item.staff.full_name}${item.rec ? '' : ' (ยังไม่มีผลปีนี้)'}`,
+          staff: item.staff,
+          year: targetYear
+        }))
       ];
 
       document.getElementById('presJumpSelect').innerHTML = presSlides.map((s, i) => `<option value="${i}">${s.title}</option>`).join('');
@@ -1765,6 +1920,18 @@
       if (next >= 0 && next < presSlides.length) { presIndex = next; renderPresentSlide(); }
     }
     function goPresentSlide(idx) { presIndex = idx; renderPresentSlide(); }
+    function jumpToPresentPerson(staffId) {
+      const idx = presSlides.findIndex(s => s.type === 'person' && s.staff.id === staffId);
+      if (idx >= 0) { presIndex = idx; renderPresentSlide(); }
+    }
+    function highlightRiskCard(key) {
+      document.querySelectorAll('.risk-detail-card').forEach(el => {
+        const active = el.dataset.riskKey === key;
+        el.classList.toggle('ring-2', active);
+        el.classList.toggle('ring-clinical-600', active);
+        el.classList.toggle('shadow-md', active);
+      });
+    }
 
     function renderPresentSlide() {
       presCharts.forEach(c => c.destroy()); presCharts = [];
@@ -1776,54 +1943,133 @@
       if (slide.type === 'cover') {
         const refInfo = getRulesForYear(slide.year);
         const bgGrad = theme === 'wellness' ? 'from-[#1b4332] to-[#2d6a4f]' : 'from-[#0f4c5c] to-[#136f63]';
+        const ruleLabel = refInfo.isExact
+          ? `อ้างอิงเกณฑ์ผลแล็บปี พ.ศ. ${slide.year}`
+          : `อิงเกณฑ์ผลแล็บปี พ.ศ. ${refInfo.sourceYear || slide.year} (ยังไม่ได้ตั้งเกณฑ์เฉพาะปี ${slide.year})`;
         stage.innerHTML = `<div class="aspect-[16/9] bg-gradient-to-br ${bgGrad} text-white flex flex-col items-center justify-center p-12 text-center">
           <div class="text-teal-200 text-lg font-semibold mb-2">หอผู้ป่วยหนักศัลยกรรม 1 (SICU 1) โรงพยาบาลอุดรธานี</div>
           <h1 class="text-5xl font-bold mb-4">รายงานผลการตรวจสุขภาพประจำปีเจ้าหน้าที่</h1>
           <div class="text-2xl text-teal-100 mb-6">ประจำปี พ.ศ. ${slide.year}</div>
-          <div class="px-5 py-2 rounded-full bg-white/15 text-amber-200 text-lg font-semibold">จำนวนเจ้าหน้าที่ ${slide.count} คน • อ้างอิงเกณฑ์ผลแล็บปี พ.ศ. ${refInfo.sourceYear || slide.year}</div>
+          <div class="px-5 py-2 rounded-full bg-white/15 text-amber-200 text-lg font-semibold">ตรวจแล้ว ${slide.checkedCount} / ${slide.totalCount} คน • ${ruleLabel}</div>
         </div>`;
         return;
       }
 
       if (slide.type === 'summary') {
-        const r = slide.rows;
-        const stats = {
-          'BMI เกิน': r.filter(x => ['over','obese1','obese2'].includes(x.eval.bmiCol)).length,
-          'รอบเอวเกิน': r.filter(x => x.eval.waistVal).length,
-          'Chol สูง': r.filter(x => x.eval.chol).length,
-          'ความดันสูง/เสี่ยง': r.filter(x => ['risk','high'].includes(x.eval.bpCol)).length,
-          'โลหิตจาง': r.filter(x => x.eval.anemia).length,
-          'ตับผิดปกติ': r.filter(x => x.eval.liver).length,
-          'GFR ผิดปกติ': r.filter(x => x.eval.gfr).length,
-          'UA ผิดปกติ': r.filter(x => x.eval.uaProtein || x.eval.uaSugar || x.eval.uaRbc || x.eval.uaWbc).length
+        const breakdown = buildRiskBreakdown(slide.rows);
+        const refInfo = getRulesForYear(slide.year);
+        const pillCls = (lvl) => lvl === 3
+          ? 'bg-red-100 text-red-800 border-red-300 hover:bg-red-200'
+          : (lvl === 2 ? 'bg-orange-100 text-orange-900 border-orange-300 hover:bg-orange-200'
+          : 'bg-amber-100 text-amber-900 border-amber-300 hover:bg-amber-200');
+        const accentBorder = (cat) => {
+          if (!cat.items.length) return 'border-t-emerald-500';
+          const mx = Math.max(...cat.items.map(i => i.lvl));
+          return mx === 3 ? 'border-t-red-500' : (mx === 2 ? 'border-t-orange-500' : 'border-t-amber-400');
         };
-        stage.innerHTML = `<div class="aspect-[16/9] bg-slate-50 p-8 flex flex-col">
-          <h2 class="text-2xl font-bold text-[#0f4c5c] mb-4">สรุปภาพรวมความเสี่ยงสุขภาพเจ้าหน้าที่ SICU 1 ประจำปี พ.ศ. ${slide.year}</h2>
-          <div class="flex-1 bg-white rounded-xl border border-slate-200 p-5"><canvas id="presSummaryChart"></canvas></div>
+
+        stage.innerHTML = `<div class="bg-slate-50 p-5 flex flex-col gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-xl font-bold text-[#0f4c5c]">สรุปภาพรวมความเสี่ยงสุขภาพเจ้าหน้าที่ SICU 1 ประจำปี พ.ศ. ${slide.year}</h2>
+              <p class="text-[11.5px] text-slate-500">เฉพาะข้อมูลผลตรวจปี พ.ศ. ${slide.year} • เอาเมาส์ชี้ที่แท่งกราฟ หรือคลิกชื่อด้านล่างเพื่อกระโดดไปดูสไลด์รายบุคคลได้ทันที</p>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <span class="px-3 py-1 rounded-full bg-teal-100 text-teal-900 font-bold">ตรวจแล้ว ${slide.checkedCount} / ${slide.totalCount} คน</span>
+              <span class="px-3 py-1 rounded-full ${refInfo.isExact ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'} font-semibold">${refInfo.isExact ? `เกณฑ์ปี ${slide.year}` : `อิงเกณฑ์ปี ${refInfo.sourceYear || slide.year}`}</span>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-xl border border-slate-200 px-4 pt-3 pb-2 h-52">
+            <canvas id="presSummaryChart"></canvas>
+          </div>
+
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+            ${breakdown.map(cat => `
+              <div data-risk-key="${cat.key}" class="risk-detail-card bg-white rounded-xl border border-slate-200 border-t-4 ${accentBorder(cat)} p-2.5 flex flex-col transition">
+                <div class="flex items-center justify-between mb-1.5">
+                  <span class="font-bold text-xs text-slate-800">${cat.label}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${cat.items.length ? 'bg-slate-800 text-white' : 'bg-emerald-100 text-emerald-700'}">${cat.items.length} คน</span>
+                </div>
+                <div class="flex flex-wrap gap-1 text-[11px]">
+                  ${cat.items.length
+                    ? cat.items.map(it => `<button onclick="jumpToPresentPerson('${it.staffId}')" title="${it.fullName} (${it.val}) — คลิกเพื่อเปิดสไลด์รายคน" class="px-1.5 py-0.5 rounded border font-medium transition cursor-pointer ${pillCls(it.lvl)}">${it.shortName} <span class="opacity-80 font-normal">(${it.val})</span></button>`).join('')
+                    : `<span class="text-emerald-600 font-medium">ไม่มีผู้ผิดปกติ ✓</span>`}
+                </div>
+              </div>
+            `).join('')}
+          </div>
         </div>`;
+
+        const maxVal = Math.max(1, ...breakdown.map(c => c.items.length));
         presCharts.push(new Chart(document.getElementById('presSummaryChart').getContext('2d'), {
           type: 'bar',
-          data: { labels: Object.keys(stats), datasets: [{ label: 'จำนวนเจ้าหน้าที่ (คน)', data: Object.values(stats), backgroundColor: theme === 'wellness' ? '#2d6a4f' : '#0f766e', borderRadius: 6 }] },
-          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+          data: {
+            labels: breakdown.map(c => c.label),
+            datasets: [{
+              label: 'จำนวนเจ้าหน้าที่ (คน)',
+              data: breakdown.map(c => c.items.length),
+              backgroundColor: breakdown.map(c => {
+                if (!c.items.length) return '#94a3b8';
+                const mx = Math.max(...c.items.map(i => i.lvl));
+                if (theme === 'wellness') return mx === 3 ? '#c05621' : '#2d6a4f';
+                return mx === 3 ? '#0f766e' : '#0d9488';
+              }),
+              borderRadius: 6
+            }]
+          },
+          plugins: [barValueLabelsPlugin],
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            layout: { padding: { top: 20 } },
+            onClick: (_, elements) => {
+              if (elements.length) highlightRiskCard(breakdown[elements[0].index].key);
+            },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  title: (items) => {
+                    const cat = breakdown[items[0].dataIndex];
+                    return `${cat.label} (${cat.items.length} คน)`;
+                  },
+                  label: (ctx) => {
+                    const cat = breakdown[ctx.dataIndex];
+                    if (!cat.items.length) return 'ไม่มีผู้ผิดปกติ';
+                    return cat.items.map((it, i) => `${i + 1}. ${it.fullName} (${it.val})`);
+                  }
+                }
+              }
+            },
+            scales: {
+              y: { beginAtZero: true, suggestedMax: maxVal + 1, ticks: { stepSize: 1, font: { family: 'Sarabun', size: 11 } } },
+              x: { ticks: { font: { family: 'Sarabun', size: 11.5, weight: '600' } } }
+            }
+          }
         }));
         return;
       }
 
-      const staff = slide.staff, allRecs = getPersonRecords(staff.id, 99), last4 = allRecs.slice(-4), latestRec = allRecs[allRecs.length - 1] || null;
-      const latestYear = latestRec?.year_be || slide.year, ev = evaluateClinical(staff, latestRec, latestYear), refInfo = getRulesForYear(latestYear);
-      const draft = buildAutoAdvice(staff, latestRec);
-      const probText = (latestRec?.problems_text || draft.problems).replace(/\n/g, '<br>');
-      const advText = (latestRec?.advice_text || draft.advice).replace(/\n/g, '<br>');
+      // Individual Person Slide (STRICTLY locked to slide.year!)
+      const staff = slide.staff, yr = Number(slide.year);
+      const recsUpTo = getPersonRecords(staff.id, 99, yr);
+      const last4 = recsUpTo.slice(-4);
+      const targetRec = recsUpTo.find(r => Number(r.year_be) === yr) || null;
+      const ev = evaluateClinical(staff, targetRec, yr), refInfo = getRulesForYear(yr);
+      const draft = buildAutoAdvice(staff, targetRec, yr);
+      const probText = (targetRec?.problems_text || draft.problems).replace(/\n/g, '<br>');
+      const advText = (targetRec?.advice_text || draft.advice).replace(/\n/g, '<br>');
       const initials = (staff.nickname || staff.full_name || '?').replace(/^(น\.ส\.|นาง|นาย)\s*/, '').slice(0, 2);
       const badgeTone = (l) => l === 3 ? 'bg-red-50 border-red-300 text-red-800' : (l === 2 ? 'bg-orange-50 border-orange-300 text-orange-900' : (l === 1 ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-emerald-50 border-emerald-200 text-emerald-800'));
       const stTxt = (l) => l === 3 ? 'ผิดปกติมาก' : (l === 2 ? 'ปานกลาง' : (l === 1 ? 'เฝ้าระวัง' : 'ปกติ'));
       const kpis = [
-        { t: 'BMI', v: latestRec?.bmi != null ? Number(latestRec.bmi).toFixed(1) : '-', l: ev.bmiLvl },
-        { t: 'ความดัน', v: latestRec?.bp_text || '-', l: ev.bpLvl },
-        { t: 'Cholesterol', v: latestRec?.chol ?? '-', l: ev.cholLvl },
-        { t: 'Hb (เลือด)', v: latestRec?.hb ?? '-', l: ev.anemiaLvl },
-        { t: 'GFR (ไต)', v: latestRec?.gfr ?? '-', l: ev.gfrLvl },
-        { t: 'ตับ SGOT/PT', v: (latestRec?.sgot != null || latestRec?.sgpt != null) ? `${latestRec.sgot ?? '-'}/${latestRec.sgpt ?? '-'}` : '-', l: ev.liverLvl }
+        { t: 'BMI', v: targetRec?.bmi != null ? Number(targetRec.bmi).toFixed(1) : '-', l: ev.bmiLvl },
+        { t: 'ความดัน', v: targetRec?.bp_text || '-', l: ev.bpLvl },
+        { t: 'Cholesterol', v: targetRec?.chol ?? '-', l: ev.cholLvl },
+        { t: 'Hb (เลือด)', v: targetRec?.hb ?? '-', l: ev.anemiaLvl },
+        { t: 'GFR (ไต)', v: targetRec?.gfr ?? '-', l: ev.gfrLvl },
+        { t: 'ตับ SGOT/PT', v: (targetRec?.sgot != null || targetRec?.sgpt != null) ? `${targetRec.sgot ?? '-'}/${targetRec.sgpt ?? '-'}` : '-', l: ev.liverLvl }
       ];
       const pal = theme === 'wellness' ? ['#0f766e', '#e76f51', '#52b788'] : (theme === 'modern' ? ['#0284c7', '#e11d48', '#16a34a'] : ['#3b82f6', '#dc2626', '#65a30d']);
       const lipidS = [{ label: 'Chol', data: last4.map(r => r.chol), color: pal[0] }, { label: 'TG', data: last4.map(r => r.tg), color: pal[1] }];
@@ -1844,9 +2090,9 @@
             <div>
               <div class="text-xl font-bold leading-tight">${staff.full_name}</div>
               <div class="text-xs opacity-85 mt-0.5">${staff.position || '-'} • HN ${staff.hn} • สูง ${staff.height_cm || '-'} ซม.</div>
-              <div class="flex gap-2 mt-1.5">
+              <div class="flex flex-wrap gap-2 mt-1.5">
                 <span class="px-2.5 py-0.5 rounded font-bold text-xs ${staff.blood_group ? 'bg-grp-' + staff.blood_group.toUpperCase() : 'bg-slate-200 text-slate-800'}">Group ${staff.blood_group || '-'}</span>
-                <span class="px-2.5 py-0.5 rounded ${theme === 'wellness' ? 'bg-white text-emerald-900 border border-emerald-200' : 'bg-white/15'} text-xs font-semibold">ประวัติ ${allRecs.length} ปี (${allRecs[0]?.year_be || '-'}–${latestYear})</span>
+                <span class="px-2.5 py-0.5 rounded ${targetRec ? (theme === 'wellness' ? 'bg-white text-emerald-900 border border-emerald-200' : 'bg-white/15') : 'bg-amber-200 text-amber-950'} text-xs font-semibold">${targetRec ? `รายงานปี ${yr} (ประวัติ ${recsUpTo.length} ปี)` : `ยังไม่มีผลตรวจปี ${yr}`}</span>
               </div>
             </div>
           </div>
@@ -1860,7 +2106,8 @@
             </table>
           </div>
         </div>
-        ${theme !== 'classic' ? `<div class="grid grid-cols-6 gap-2.5">${kpis.map(k => `<div class="rounded-xl border px-3 py-2 ${k.v === '-' ? 'bg-slate-100 border-slate-200 text-slate-500' : badgeTone(k.l)}"><div class="flex justify-between text-[11px] font-semibold"><span>${k.t}</span><span>${k.v === '-' ? '-' : stTxt(k.l)}</span></div><div class="text-xl font-bold text-slate-900 mt-0.5">${k.v}</div></div>`).join('')}</div>` : ''}
+        ${!targetRec ? `<div class="rounded-xl bg-amber-50 border border-amber-300 text-amber-900 px-4 py-2 text-xs font-semibold text-center">ยังไม่มีผลตรวจสุขภาพประจำปี พ.ศ. ${yr} สำหรับเจ้าหน้าที่ท่านนี้ (แสดงเฉพาะประวัติย้อนหลังในกราฟ ไม่นำผลปีเก่ามาสวมแทน)</div>` : ''}
+        ${theme !== 'classic' ? `<div class="grid grid-cols-6 gap-2.5">${kpis.map(k => `<div class="rounded-xl border px-3 py-2 ${k.v === '-' ? 'bg-slate-100 border-slate-200 text-slate-500' : badgeTone(k.l)}"><div class="flex justify-between text-[11px] font-semibold"><span>${k.t} (ปี ${String(yr).slice(-2)})</span><span>${k.v === '-' ? '-' : stTxt(k.l)}</span></div><div class="text-xl font-bold text-slate-900 mt-0.5">${k.v}</div></div>`).join('')}</div>` : ''}
         <div class="grid grid-cols-3 gap-3.5">
           <div class="bg-white rounded-xl border border-slate-200 p-3"><div class="text-center font-bold text-xs mb-1">ไขมันในเลือด (Chol &lt; ${refInfo.rules.chol_lvl1})</div><div class="h-36"><canvas id="pChart1"></canvas></div>${miniTbl(lipidS)}</div>
           <div class="bg-white rounded-xl border border-slate-200 p-3"><div class="text-center font-bold text-xs mb-1">การทำงานของไต (GFR ≥ ${refInfo.rules.gfr_lvl2})</div><div class="h-36"><canvas id="pChart2"></canvas></div>${miniTbl(kidneyS)}</div>
@@ -1868,7 +2115,7 @@
         </div>
         <div class="grid grid-cols-12 gap-3.5">
           <div class="col-span-5 rounded-xl p-3.5 ${probCls}">
-            <div class="font-bold text-sm mb-1 ${theme === 'classic' ? 'underline' : 'text-rose-700'}">ประเด็นสุขภาพที่ต้องติดตาม</div>
+            <div class="font-bold text-sm mb-1 ${theme === 'classic' ? 'underline' : 'text-rose-700'}">ประเด็นสุขภาพที่ต้องติดตาม (ปี ${yr})</div>
             <div class="text-xs leading-relaxed">${probText}</div>
           </div>
           <div class="col-span-7 rounded-xl p-3.5 ${advCls}">
@@ -1876,7 +2123,10 @@
             <div class="text-xs leading-relaxed">${advText}</div>
           </div>
         </div>
-        <div class="text-right text-[11px] text-slate-400">หอผู้ป่วยหนักศัลยกรรม 1 โรงพยาบาลอุดรธานี • อ้างอิงเกณฑ์ผลแล็บปี พ.ศ. ${refInfo.sourceYear || latestYear}</div>
+        <div class="flex items-center justify-between text-[11px] text-slate-400">
+          <button onclick="goPresentSlide(1)" class="px-2.5 py-1 rounded bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold">◀ กลับหน้าสรุปความเสี่ยง</button>
+          <span>หอผู้ป่วยหนักศัลยกรรม 1 โรงพยาบาลอุดรธานี • รายงานปี พ.ศ. ${yr} • ${refInfo.isExact ? 'อ้างอิงเกณฑ์ผลแล็บปี พ.ศ. ' + yr : 'อิงเกณฑ์ผลแล็บปี พ.ศ. ' + (refInfo.sourceYear || yr)}</span>
+        </div>
       </div>`;
 
       const lbls = last4.map(r => `ปี ${r.year_be}`);
