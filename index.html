@@ -363,8 +363,27 @@
               <div><label class="font-semibold text-slate-600">ลำดับในตาราง One Page</label><input id="sf_sort" type="number" class="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg" value="99" /></div>
               <div><label class="font-semibold text-slate-600">สถานะปฏิบัติงาน</label><select id="sf_active" class="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg"><option value="true">ปฏิบัติงานอยู่</option><option value="false">ย้าย/ลาออก (ซ่อน)</option></select></div>
               <div class="col-span-2"><label class="font-semibold text-slate-600">โรคประจำตัว / โรคเรื้อรัง</label><input id="sf_chronic" class="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg" /></div>
-              <div><label class="font-semibold text-slate-600">ภาวะสุขภาพพิเศษ</label><input id="sf_status" class="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg" placeholder="เช่น ตั้งครรภ์" /></div>
-              <div><label class="font-semibold text-slate-600">ลิงก์รูปโปรไฟล์</label><input id="sf_photo" class="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg" placeholder="https://..." /></div>
+              <div class="col-span-2"><label class="font-semibold text-slate-600">ภาวะสุขภาพพิเศษ</label><input id="sf_status" class="w-full mt-0.5 px-2.5 py-1.5 border border-slate-300 rounded-lg" placeholder="เช่น ตั้งครรภ์" /></div>
+              <div class="col-span-2 p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+                <div class="flex items-center justify-between">
+                  <label class="font-semibold text-slate-700">รูปโปรไฟล์เจ้าหน้าที่ (แสดงในสไลด์ &amp; PowerPoint)</label>
+                  <span id="sf_photo_status" class="text-[11px] text-slate-400">ยังไม่มีรูป</span>
+                </div>
+                <input type="hidden" id="sf_photo" />
+                <div class="flex items-center gap-3">
+                  <div id="sf_photo_preview" class="w-14 h-14 rounded-full bg-slate-200 border-2 border-white shadow flex items-center justify-center text-base font-bold text-clinical-800 shrink-0 overflow-hidden">?</div>
+                  <div class="flex-1 space-y-1.5">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <label class="px-3 py-1.5 bg-clinical-700 hover:bg-clinical-800 text-white rounded-lg font-semibold cursor-pointer inline-flex items-center gap-1.5">
+                        <i data-lucide="camera" class="w-3.5 h-3.5"></i> เลือกรูปจากเครื่อง
+                        <input type="file" id="sf_photo_file" accept="image/*" onchange="handleStaffPhotoFile(event)" class="hidden" />
+                      </label>
+                      <button type="button" onclick="clearStaffPhoto()" class="px-2.5 py-1.5 bg-white hover:bg-red-50 text-red-600 border border-slate-300 rounded-lg font-semibold">ลบรูป</button>
+                    </div>
+                    <input id="sf_photo_url_input" oninput="handleStaffPhotoUrlInput()" class="w-full px-2.5 py-1 border border-slate-300 rounded-lg bg-white text-[11px]" placeholder="หรือวางลิงก์รูป https://... (ไม่บังคับ — แนะนำอัปโหลดจากเครื่องปลอดภัย PDPA กว่า)" />
+                  </div>
+                </div>
+              </div>
               <div class="col-span-2 pt-2"><button type="submit" class="w-full py-2.5 bg-clinical-700 hover:bg-clinical-800 text-white font-bold rounded-lg">บันทึกข้อมูลเจ้าหน้าที่</button></div>
             </form>
           </div>
@@ -1334,7 +1353,8 @@
       }
 
       const av = document.getElementById('indAvatar');
-      av.innerHTML = staff.photo_url ? `<img src="${staff.photo_url}" class="w-full h-full object-cover" />` : (staff.nickname || staff.full_name || '?').replace(/^(น\.ส\.|นาง|นาย)\s*/, '').slice(0, 2);
+      const avInit = (staff.nickname || staff.full_name || '?').replace(/^(น\.ส\.|นาง|นาย)\s*/, '').slice(0, 2);
+      av.innerHTML = staff.photo_url ? `<img src="${staff.photo_url}" class="w-full h-full object-cover" onerror="this.parentElement.textContent='${avInit}'" />` : avInit;
       document.getElementById('indFullName').textContent = staff.full_name;
       document.getElementById('indSubInfo').textContent = `${staff.position || '-'} • HN ${staff.hn} • สูง ${staff.height_cm || '-'} ซม.`;
 
@@ -1557,15 +1577,82 @@
     }
 
     // 9. STAFF MANAGEMENT
+    function updateStaffPhotoPreview(photoVal, fallbackLabel = '?') {
+      const prev = document.getElementById('sf_photo_preview');
+      const st = document.getElementById('sf_photo_status');
+      const init = String(fallbackLabel || '?').replace(/^(น\.ส\.|นาง|นาย)\s*/, '').slice(0, 2) || '?';
+      if (photoVal && String(photoVal).trim()) {
+        prev.innerHTML = `<img src="${photoVal}" class="w-full h-full object-cover" onerror="this.parentElement.textContent='${init}'" />`;
+        if (String(photoVal).startsWith('data:image/')) {
+          const kb = Math.round((photoVal.length * 3) / 4 / 1024);
+          st.innerHTML = `<span class="text-emerald-700 font-semibold">● รูปจากเครื่องพร้อมบันทึก (~${kb} KB)</span>`;
+        } else {
+          st.innerHTML = `<span class="text-sky-700 font-semibold">● ใช้ลิงก์รูปภายนอก</span>`;
+        }
+      } else {
+        prev.textContent = init;
+        st.textContent = 'ยังไม่มีรูป';
+      }
+    }
+
+    function handleStaffPhotoFile(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      if (!file.type.startsWith('image/')) return showToast('กรุณาเลือกไฟล์รูปภาพ (.jpg, .png)', 'error');
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const size = 240;
+          const canvas = document.createElement('canvas');
+          canvas.width = size; canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, size, size);
+          // Center-square crop with slight upward bias so faces/heads are never cut off
+          const side = Math.min(img.width, img.height);
+          const sx = (img.width - side) / 2;
+          const sy = img.height > img.width ? (img.height - side) * 0.22 : (img.height - side) / 2;
+          ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+          document.getElementById('sf_photo').value = dataUrl;
+          document.getElementById('sf_photo_url_input').value = '';
+          updateStaffPhotoPreview(dataUrl, document.getElementById('sf_nickname').value || document.getElementById('sf_full_name').value);
+          showToast('ย่อขนาดและครอปรูปเรียบร้อยแล้ว กด "บันทึกข้อมูลเจ้าหน้าที่" เพื่อเก็บลงฐานข้อมูล', 'info');
+        };
+        img.onerror = () => showToast('ไม่สามารถอ่านไฟล์รูปนี้ได้', 'error');
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function handleStaffPhotoUrlInput() {
+      const val = document.getElementById('sf_photo_url_input').value.trim();
+      document.getElementById('sf_photo').value = val;
+      updateStaffPhotoPreview(val, document.getElementById('sf_nickname').value || document.getElementById('sf_full_name').value);
+    }
+
+    function clearStaffPhoto() {
+      document.getElementById('sf_photo').value = '';
+      document.getElementById('sf_photo_url_input').value = '';
+      const fInp = document.getElementById('sf_photo_file');
+      if (fInp) fInp.value = '';
+      updateStaffPhotoPreview('', document.getElementById('sf_nickname').value || document.getElementById('sf_full_name').value);
+    }
+
     function renderStaffManageTable() {
       document.getElementById('staffTotalBadge').textContent = staffList.length;
       const tbody = document.getElementById('staffManageTableBody');
       if (!staffList.length) { tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-400">ยังไม่มีรายชื่อเจ้าหน้าที่</td></tr>`; return; }
       tbody.innerHTML = staffList.map((s, idx) => {
         const cnt = healthRecords.filter(r => r.staff_id === s.id).length;
+        const init = (s.nickname || s.full_name || '?').replace(/^(น\.ส\.|นาง|นาย)\s*/, '').slice(0, 2);
+        const avHtml = s.photo_url
+          ? `<img src="${s.photo_url}" class="w-7 h-7 rounded-full object-cover border border-slate-200 shrink-0" onerror="this.style.display='none'" />`
+          : `<span class="w-7 h-7 rounded-full bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-500 flex items-center justify-center shrink-0">${init}</span>`;
         return `<tr class="hover:bg-slate-50 ${s.is_active === false ? 'opacity-50' : ''}">
           <td class="p-2 text-center text-slate-500">${s.sort_order ?? idx + 1}</td>
-          <td class="p-2 font-semibold text-slate-800">${s.full_name} <span class="text-slate-400 font-normal">${s.nickname ? '(' + s.nickname + ')' : ''}</span></td>
+          <td class="p-2 font-semibold text-slate-800"><div class="flex items-center gap-2">${avHtml}<span>${s.full_name} <span class="text-slate-400 font-normal">${s.nickname ? '(' + s.nickname + ')' : ''}</span></span></div></td>
           <td class="p-2 font-mono text-slate-600">${s.hn}</td>
           <td class="p-2 text-center">${getStaffEarliestYear(s) || '-'}</td>
           <td class="p-2 text-center font-semibold text-clinical-700">${cnt} ปี</td>
@@ -1574,7 +1661,13 @@
         </tr>`;
       }).join('');
     }
-    function resetStaffForm() { document.getElementById('staffForm').reset(); document.getElementById('sf_id').value = ''; document.getElementById('sf_sort').value = staffList.length + 1; document.getElementById('staffFormHeading').textContent = 'เพิ่มเจ้าหน้าที่ใหม่'; }
+    function resetStaffForm() {
+      document.getElementById('staffForm').reset();
+      document.getElementById('sf_id').value = '';
+      document.getElementById('sf_sort').value = staffList.length + 1;
+      document.getElementById('staffFormHeading').textContent = 'เพิ่มเจ้าหน้าที่ใหม่';
+      clearStaffPhoto();
+    }
     function loadStaffToForm(id) {
       const s = staffList.find(x => x.id === id); if (!s) return;
       document.getElementById('staffFormHeading').textContent = `แก้ไข: ${s.full_name}`;
@@ -1583,7 +1676,12 @@
       document.getElementById('sf_gender').value = s.gender || 'หญิง'; document.getElementById('sf_blood').value = s.blood_group || '';
       document.getElementById('sf_height').value = s.height_cm ?? ''; document.getElementById('sf_start_year').value = s.start_year_be ?? '';
       document.getElementById('sf_sort').value = s.sort_order ?? 99; document.getElementById('sf_chronic').value = s.chronic_disease || '';
-      document.getElementById('sf_status').value = s.health_status || ''; document.getElementById('sf_active').value = String(s.is_active !== false); document.getElementById('sf_photo').value = s.photo_url || '';
+      document.getElementById('sf_status').value = s.health_status || ''; document.getElementById('sf_active').value = String(s.is_active !== false);
+      const pUrl = s.photo_url || '';
+      document.getElementById('sf_photo').value = pUrl;
+      document.getElementById('sf_photo_url_input').value = pUrl.startsWith('data:image/') ? '' : pUrl;
+      const fInp = document.getElementById('sf_photo_file'); if (fInp) fInp.value = '';
+      updateStaffPhotoPreview(pUrl, s.nickname || s.full_name);
     }
     async function saveStaffProfile(e) {
       e.preventDefault();
@@ -1808,7 +1906,43 @@
       });
     }
 
-    function addIndividualSlideToPptx(pptx, staff, recs, theme = 'modern', overrideNotes = null, targetYear = null) {
+    function makeCircularPngDataUrl(src, borderColor = '#FFFFFF') {
+      return new Promise((resolve) => {
+        if (!src || !String(src).trim()) return resolve(null);
+        const img = new Image();
+        if (!String(src).startsWith('data:')) img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          try {
+            const size = 260, r = size / 2;
+            const canvas = document.createElement('canvas');
+            canvas.width = size; canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(r, r, r - 6, 0, Math.PI * 2);
+            ctx.closePath();
+            ctx.clip();
+            const side = Math.min(img.width, img.height);
+            const sx = (img.width - side) / 2;
+            const sy = img.height > img.width ? (img.height - side) * 0.22 : (img.height - side) / 2;
+            ctx.drawImage(img, sx, sy, side, side, 6, 6, size - 12, size - 12);
+            ctx.restore();
+            ctx.beginPath();
+            ctx.arc(r, r, r - 6, 0, Math.PI * 2);
+            ctx.lineWidth = 8;
+            ctx.strokeStyle = borderColor;
+            ctx.stroke();
+            resolve(canvas.toDataURL('image/png'));
+          } catch {
+            resolve(null);
+          }
+        };
+        img.onerror = () => resolve(null);
+        img.src = src;
+      });
+    }
+
+    async function addIndividualSlideToPptx(pptx, staff, recs, theme = 'modern', overrideNotes = null, targetYear = null) {
       const slide = pptx.addSlide();
       const yr = Number(targetYear || (recs.length ? recs[recs.length - 1].year_be : 2569));
       const recsUpTo = recs.filter(r => Number(r.year_be) <= yr);
@@ -1835,8 +1969,13 @@
         // Row 1: Top Header Band (y: 0 -> 1.32)
         slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.33, h: 1.32, fill: { color: isWell ? 'E6F4EE' : '0F4C5C' } });
         if (isWell) slide.addShape(pptx.ShapeType.rect, { x: 0, y: 1.29, w: 13.33, h: 0.04, fill: { color: '52B788' } });
-        slide.addShape(pptx.ShapeType.ellipse, { x: 0.35, y: 0.16, w: 0.98, h: 0.98, fill: { color: isWell ? '2D6A4F' : 'FFFFFF' }, line: { color: isWell ? 'FFFFFF' : '5EEAD4', width: 2 } });
-        slide.addText(initials, { x: 0.35, y: 0.16, w: 0.98, h: 0.98, align: 'center', valign: 'middle', fontSize: 21, bold: true, color: isWell ? 'FFFFFF' : '0F4C5C', fontFace: 'TH Sarabun New' });
+        const circPhotoMod = await makeCircularPngDataUrl(staff.photo_url, isWell ? '#FFFFFF' : '#5EEAD4');
+        if (circPhotoMod) {
+          slide.addImage({ data: circPhotoMod, x: 0.35, y: 0.16, w: 0.98, h: 0.98 });
+        } else {
+          slide.addShape(pptx.ShapeType.ellipse, { x: 0.35, y: 0.16, w: 0.98, h: 0.98, fill: { color: isWell ? '2D6A4F' : 'FFFFFF' }, line: { color: isWell ? 'FFFFFF' : '5EEAD4', width: 2 } });
+          slide.addText(initials, { x: 0.35, y: 0.16, w: 0.98, h: 0.98, align: 'center', valign: 'middle', fontSize: 21, bold: true, color: isWell ? 'FFFFFF' : '0F4C5C', fontFace: 'TH Sarabun New' });
+        }
         slide.addText(staff.full_name, { x: 1.48, y: 0.14, w: 4.35, h: 0.42, fontSize: 21, bold: true, color: isWell ? '1B4332' : 'FFFFFF', fontFace: 'TH Sarabun New' });
         slide.addText(`${staff.position || 'เจ้าหน้าที่ SICU 1'}  •  HN ${staff.hn}  •  สูง ${staff.height_cm || '-'} ซม.`, { x: 1.48, y: 0.54, w: 4.45, h: 0.26, fontSize: 12, color: isWell ? '40916C' : 'CCFBF1', fontFace: 'TH Sarabun New' });
         slide.addShape(pptx.ShapeType.roundRect, { x: 1.48, y: 0.86, w: 1.25, h: 0.3, rectRadius: 0.12, fill: { color: bgFill } });
@@ -1921,8 +2060,13 @@
 
       // CLASSIC THEME (AUTO-ADAPTED FOR BASIC <35 vs FULL >=35)
       slide.background = { color: 'FFFFFF' };
-      slide.addShape(pptx.ShapeType.ellipse, { x: 0.35, y: 0.22, w: 1.05, h: 1.05, fill: { color: 'E2E8F0' }, line: { color: 'FFFFFF', width: 2 } });
-      slide.addText(initials, { x: 0.35, y: 0.22, w: 1.05, h: 1.05, align: 'center', valign: 'middle', fontSize: 22, bold: true, color: '0F766E', fontFace: 'TH Sarabun New' });
+      const circPhotoCls = await makeCircularPngDataUrl(staff.photo_url, '#FFFFFF');
+      if (circPhotoCls) {
+        slide.addImage({ data: circPhotoCls, x: 0.35, y: 0.22, w: 1.05, h: 1.05 });
+      } else {
+        slide.addShape(pptx.ShapeType.ellipse, { x: 0.35, y: 0.22, w: 1.05, h: 1.05, fill: { color: 'E2E8F0' }, line: { color: 'FFFFFF', width: 2 } });
+        slide.addText(initials, { x: 0.35, y: 0.22, w: 1.05, h: 1.05, align: 'center', valign: 'middle', fontSize: 22, bold: true, color: '0F766E', fontFace: 'TH Sarabun New' });
+      }
       slide.addShape(pptx.ShapeType.rect, { x: 1.35, y: 0.28, w: 3.1, h: 0.56, fill: { color: '3B869A' } });
       slide.addText(staff.full_name, { x: 1.42, y: 0.28, w: 2.98, h: 0.56, fontSize: 18, bold: true, color: 'FFFFFF', valign: 'middle', fontFace: 'TH Sarabun New' });
       slide.addShape(pptx.ShapeType.rect, { x: 1.35, y: 0.92, w: 3.1, h: 0.5, fill: { color: bgFill } });
@@ -1967,7 +2111,7 @@
       const targetYear = Number(document.getElementById('individualYearSelect').value || document.getElementById('onePageYearSelect').value || 2569);
       const theme = document.getElementById('individualSlideTheme').value || 'modern', pptx = new PptxGenJS();
       pptx.layout = 'LAYOUT_WIDE';
-      addIndividualSlideToPptx(pptx, staff, getPersonRecords(staff.id, 99, targetYear), theme, {
+      await addIndividualSlideToPptx(pptx, staff, getPersonRecords(staff.id, 99, targetYear), theme, {
         problems: document.getElementById('indProblemsText').value.trim(),
         advice: document.getElementById('indAdviceText').value.trim()
       }, targetYear);
@@ -2048,7 +2192,9 @@
       }
 
       // Individual Slides (STRICTLY locked to selected year)
-      activeRows.forEach(item => addIndividualSlideToPptx(pptx, item.staff, getPersonRecords(item.staff.id, 99, year), theme, null, year));
+      for (const item of activeRows) {
+        await addIndividualSlideToPptx(pptx, item.staff, getPersonRecords(item.staff.id, 99, year), theme, null, year);
+      }
       await pptx.writeFile({ fileName: `รายงานสุขภาพประจำปี_SICU1_${year}_${theme}.pptx` });
       showToast(`ส่งออก PowerPoint ปี ${year} ทั้งตึกเรียบร้อยแล้ว!`, 'success');
     }
@@ -2316,7 +2462,7 @@
       stage.innerHTML = `<div class="${wrapBg} p-5 space-y-3.5">
         <div class="rounded-xl ${hdrCls} p-4 grid grid-cols-12 gap-4 items-center">
           <div class="col-span-5 flex items-center gap-3.5">
-            <div class="w-16 h-16 rounded-full bg-white text-[#0f4c5c] font-bold text-2xl flex items-center justify-center border-2 border-teal-300 shrink-0">${initials}</div>
+            <div class="w-16 h-16 rounded-full bg-white text-[#0f4c5c] font-bold text-2xl flex items-center justify-center border-2 border-teal-300 shrink-0 overflow-hidden shadow">${staff.photo_url ? `<img src="${staff.photo_url}" class="w-full h-full object-cover" onerror="this.parentElement.textContent='${initials}'" />` : initials}</div>
             <div>
               <div class="text-xl font-bold leading-tight">${staff.full_name}</div>
               <div class="text-xs opacity-85 mt-0.5">${staff.position || '-'} • HN ${staff.hn} • สูง ${staff.height_cm || '-'} ซม.</div>
