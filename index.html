@@ -35,6 +35,10 @@
     .lvl-1 { background-color: #fde4c8 !important; color: #7c2d12 !important; font-weight: 600; }
     .lvl-2 { background-color: #ea7c17 !important; color: #111827 !important; font-weight: 700; }
     .lvl-3 { background-color: #ef2323 !important; color: #ffffff !important; font-weight: 700; }
+    .lab-lvl-1 { background-color: #fef9c3 !important; color: #854d0e !important; font-weight: 600; }
+    .lab-lvl-2 { background-color: #ffedd5 !important; color: #c2410c !important; font-weight: 700; }
+    .lab-lvl-3 { background-color: #fee2e2 !important; color: #dc2626 !important; font-weight: 700; box-shadow: inset 0 0 0 1px #fca5a5; }
+    .lab-typo  { background-color: #fef3c7 !important; color: #b91c1c !important; font-weight: 700; box-shadow: inset 0 0 0 1px #f59e0b; }
     .bg-grp-A { background-color: #fff200 !important; color: #0f172a; font-weight: 700; }
     .bg-grp-B { background-color: #f472b6 !important; color: #0f172a; font-weight: 700; }
     .bg-grp-O { background-color: #38bdf8 !important; color: #0f172a; font-weight: 700; }
@@ -686,6 +690,7 @@
   </div>
 
   <div id="toast" class="fixed bottom-4 right-4 z-50 hidden px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold text-white bg-slate-800"></div>
+  <div id="labCellTooltip" class="fixed z-[70] hidden pointer-events-none max-w-[280px] px-3 py-2 rounded-lg shadow-xl text-xs bg-slate-900/95 text-white border border-slate-700 leading-snug"></div>
 
   <script>
     // 1. ใส่ค่า Supabase URL และ Anon Key ของโปรเจกต์ sicu1-health ตรงนี้ก่อน Push ขึ้น GitHub/Vercel
@@ -1277,6 +1282,275 @@
         </div>`;
     }
 
+    // Helpers: Detailed Lab History Table cell evaluator (3 pastel severity levels + year-specific tooltip)
+    function escAttr(str) {
+      return String(str ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function showLabTip(ev, el) {
+      const tip = el.getAttribute('data-tip');
+      if (!tip) return;
+      const box = document.getElementById('labCellTooltip');
+      const title = el.getAttribute('data-tip-title') || '';
+      const badge = el.getAttribute('data-tip-badge') || '';
+      const badgeCls = el.getAttribute('data-tip-bcls') || 'bg-slate-700 text-slate-100';
+      box.innerHTML = `
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <span class="font-bold text-teal-300">${title}</span>
+          ${badge ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${badgeCls}">${badge}</span>` : ''}
+        </div>
+        <div class="text-[11px] text-slate-200">${tip}</div>`;
+      box.classList.remove('hidden');
+      moveLabTip(ev);
+    }
+
+    function moveLabTip(ev) {
+      const box = document.getElementById('labCellTooltip');
+      if (box.classList.contains('hidden')) return;
+      const pad = 14;
+      let left = ev.clientX + pad;
+      let top = ev.clientY - box.offsetHeight - 10;
+      if (left + box.offsetWidth > window.innerWidth - 10) left = ev.clientX - box.offsetWidth - pad;
+      if (left < 10) left = 10;
+      if (top < 10) top = ev.clientY + pad;
+      box.style.left = left + 'px';
+      box.style.top = top + 'px';
+    }
+
+    function hideLabTip() {
+      document.getElementById('labCellTooltip').classList.add('hidden');
+    }
+
+    function evaluateLabCell(staff, rec, key, evCached = null, refCached = null) {
+      const val = rec?.[key];
+      if (val === null || val === undefined || String(val).trim() === '' || String(val).trim() === '-') {
+        return { lvl: 0, typo: false, status: '', refText: '' };
+      }
+      const yr = rec.year_be;
+      const refInfo = refCached || getRulesForYear(yr);
+      const r = refInfo.rules;
+      const refYrLabel = refInfo.isExact ? `ปี ${yr}` : `อิงปี ${refInfo.sourceYear || yr}`;
+      const ev = evCached || evaluateClinical(staff, rec, yr);
+      const isMale = (staff.gender || '').includes('ชาย');
+      const sexLbl = isMale ? 'ชาย' : 'หญิง';
+      const num = typeof val === 'number' ? val : parseFloat(String(val).replace(/,/g, ''));
+
+      switch (key) {
+        case 'weight_kg':
+          if (!isNaN(num) && (num >= 300 || num < 20)) return { lvl: 0, typo: true, status: 'อาจพิมพ์ผิด', refText: `ค่าน้ำหนัก ${num} กก. อยู่นอกช่วงปกติ กรุณาตรวจสอบ` };
+          return { lvl: 0, typo: false, status: '', refText: '' };
+
+        case 'bmi': {
+          if (!isNaN(num) && (num > 65 || num < 10)) return { lvl: 0, typo: true, status: 'อาจพิมพ์ผิด', refText: `ค่า BMI ${num} อยู่นอกช่วงปกติ กรุณาตรวจสอบ` };
+          const refText = `เกณฑ์${refYrLabel}: ปกติ ${r.bmi_under}–${(r.bmi_over - 0.1).toFixed(1)} | ท้วม ≥${r.bmi_over} | อ้วน ≥${r.bmi_obese1} | อ้วนมาก ≥${r.bmi_obese2}`;
+          const stMap = { under: 'ผอมกว่าเกณฑ์', normal: 'ปกติ', over: 'ท้วม (เล็กน้อย)', obese1: 'อ้วน (ปานกลาง)', obese2: 'อ้วนมาก (วิกฤต)' };
+          return { lvl: ev.bmiLvl, typo: false, status: stMap[ev.bmiCol] || 'ปกติ', refText };
+        }
+
+        case 'waist_cm': {
+          const cut = isMale ? r.waist_m : r.waist_f;
+          const redCut = cut + (r.waist_red_offset || 15);
+          const refText = `เกณฑ์${refYrLabel} (${sexLbl}): ปกติ ≤ ${cut} ซม. | ปานกลาง >${cut} | มาก ≥${redCut} ซม.`;
+          const status = ev.waistLvl === 3 ? 'รอบเอวเกินมาก' : (ev.waistLvl === 2 ? 'รอบเอวเกินเกณฑ์' : 'ปกติ');
+          return { lvl: ev.waistLvl, typo: false, status, refText };
+        }
+
+        case 'bp_text': {
+          const refText = `เกณฑ์${refYrLabel}: ปกติ ${r.bp_sys_low}/${r.bp_dia_low} – ${r.bp_sys_risk - 1}/${r.bp_dia_risk - 1} | เสี่ยง ≥${r.bp_sys_risk}/${r.bp_dia_risk} | สูง ≥${r.bp_sys_high}/${r.bp_dia_high} mmHg`;
+          const stMap = { low: 'ความดันต่ำ', risk: 'ความดันกลุ่มเสี่ยง', high: 'ความดันโลหิตสูง' };
+          return { lvl: ev.bpLvl, typo: false, status: stMap[ev.bpCol] || 'ปกติ', refText };
+        }
+
+        case 'hb': {
+          if (!isNaN(num) && (num > 25 || num < 4)) return { lvl: 0, typo: true, status: 'อาจพิมพ์ผิด', refText: `ค่า Hb ${num} อยู่นอกช่วงปกติ กรุณาตรวจสอบ` };
+          const cut = isMale ? r.hb_m : r.hb_f;
+          const refText = `เกณฑ์${refYrLabel} (${sexLbl}): ปกติ ≥ ${cut} g/dL | โลหิตจางปานกลาง < ${(cut - 2).toFixed(1)} g/dL`;
+          const status = ev.anemiaLvl === 2 ? 'โลหิตจางปานกลาง' : (ev.anemiaLvl === 1 ? 'ต่ำกว่าเกณฑ์ (เฝ้าระวัง)' : 'ปกติ');
+          return { lvl: ev.anemiaLvl, typo: false, status, refText };
+        }
+
+        case 'hct': {
+          if (!isNaN(num) && (num >= 100 || num < 10)) return { lvl: 0, typo: true, status: 'อาจพิมพ์ผิด', refText: `ค่า Hct ${num}% อยู่นอกช่วงปกติ กรุณาตรวจสอบ` };
+          const cut = isMale ? r.hct_m : r.hct_f;
+          const refText = `เกณฑ์${refYrLabel} (${sexLbl}): ปกติ ≥ ${cut}%`;
+          let lvl = 0, status = 'ปกติ';
+          if (!isNaN(num) && num < cut) { lvl = num < cut - 6 ? 2 : 1; status = lvl === 2 ? 'ต่ำปานกลาง' : 'ต่ำกว่าเกณฑ์'; }
+          return { lvl, typo: false, status, refText };
+        }
+
+        case 'wbc': {
+          const refText = 'เกณฑ์มาตรฐาน CBC: ปกติ 4,000 – 10,000 /µL';
+          let lvl = 0, status = 'ปกติ';
+          if (!isNaN(num)) {
+            if (num < 3000 || num > 12000) { lvl = 2; status = num < 3000 ? 'ต่ำปานกลาง' : 'สูงปานกลาง'; }
+            else if (num < 4000 || num > 10000) { lvl = 1; status = num < 4000 ? 'ต่ำกว่าเกณฑ์' : 'สูงกว่าเกณฑ์'; }
+          }
+          return { lvl, typo: false, status, refText };
+        }
+
+        case 'plt': {
+          const refText = 'เกณฑ์มาตรฐาน CBC: ปกติ 140,000 – 450,000 /µL';
+          let lvl = 0, status = 'ปกติ';
+          if (!isNaN(num)) {
+            if (num < 100000 || num > 500000) { lvl = 2; status = num < 100000 ? 'เกล็ดเลือดต่ำปานกลาง' : 'เกล็ดเลือดสูงปานกลาง'; }
+            else if (num < 140000 || num > 450000) { lvl = 1; status = num < 140000 ? 'เกล็ดเลือดต่ำกว่าเกณฑ์' : 'เกล็ดเลือดสูงกว่าเกณฑ์'; }
+          }
+          return { lvl, typo: false, status, refText };
+        }
+
+        case 'mcv': {
+          if (!isNaN(num) && (num >= 200 || num < 30)) return { lvl: 0, typo: true, status: 'อาจพิมพ์ผิด', refText: `ค่า MCV ${num} อยู่นอกช่วงปกติ กรุณาตรวจสอบ` };
+          const refText = 'เกณฑ์มาตรฐาน CBC: ปกติ 80 – 100 fL';
+          let lvl = 0, status = 'ปกติ';
+          if (!isNaN(num)) {
+            if (num < 70 || num > 105) { lvl = 2; status = num < 70 ? 'เม็ดเลือดแดงเล็กปานกลาง' : 'เม็ดเลือดแดงโตปานกลาง'; }
+            else if (num < 80 || num > 100) { lvl = 1; status = num < 80 ? 'ต่ำกว่าเกณฑ์ (<80)' : 'สูงกว่าเกณฑ์ (>100)'; }
+          }
+          return { lvl, typo: false, status, refText };
+        }
+
+        case 'fbs': {
+          const refText = `เกณฑ์${refYrLabel}: ปกติ 70–${r.fbs_risk - 1} mg% | เสี่ยง ≥${r.fbs_risk} | สูง ≥${r.fbs_high} mg%`;
+          let lvl = 0, status = 'ปกติ';
+          if (!isNaN(num)) {
+            if (num >= r.fbs_high) { lvl = 3; status = 'น้ำตาลสูง (เกณฑ์เบาหวาน)'; }
+            else if (num >= r.fbs_risk) { lvl = 1; status = 'น้ำตาลกลุ่มเสี่ยง'; }
+            else if (num < 70) { lvl = 1; status = 'น้ำตาลต่ำกว่าเกณฑ์'; }
+          }
+          return { lvl, typo: false, status, refText };
+        }
+
+        case 'chol': {
+          const refText = `เกณฑ์${refYrLabel}: ปกติ < ${r.chol_lvl1} mg% | เล็กน้อย ≥${r.chol_lvl1} | ปานกลาง ≥${r.chol_lvl2} | มาก ≥${r.chol_lvl3} mg%`;
+          const status = ev.cholLvl === 3 ? 'สูงมาก' : (ev.cholLvl === 2 ? 'สูงปานกลาง' : (ev.cholLvl === 1 ? 'สูงเล็กน้อย' : 'ปกติ'));
+          return { lvl: ev.cholLvl, typo: false, status, refText };
+        }
+
+        case 'tg': {
+          const refText = `เกณฑ์${refYrLabel}: ปกติ < ${r.tg_lvl1} mg% | เล็กน้อย ≥${r.tg_lvl1} | ปานกลาง ≥${r.tg_lvl2} | มาก ≥${r.tg_lvl3} mg%`;
+          const status = ev.tgLvl === 3 ? 'สูงมาก' : (ev.tgLvl === 2 ? 'สูงปานกลาง' : (ev.tgLvl === 1 ? 'สูงเล็กน้อย' : 'ปกติ'));
+          return { lvl: ev.tgLvl, typo: false, status, refText };
+        }
+
+        case 'ldl': {
+          const cut = r.ldl_high || 130;
+          const refText = `เกณฑ์${refYrLabel}: ปกติ < ${cut} mg% | ปานกลาง ≥160 | มาก ≥190 mg%`;
+          let lvl = 0, status = 'ปกติ';
+          if (!isNaN(num) && num >= cut) {
+            lvl = num >= 190 ? 3 : (num >= 160 ? 2 : 1);
+            status = lvl === 3 ? 'สูงมาก' : (lvl === 2 ? 'สูงปานกลาง' : 'สูงเล็กน้อย');
+          }
+          return { lvl, typo: false, status, refText };
+        }
+
+        case 'hdl': {
+          const cut = isMale ? (r.hdl_m_low || 40) : (r.hdl_f_low || 50);
+          const refText = `เกณฑ์${refYrLabel} (${sexLbl}): ปกติ ≥ ${cut} mg%`;
+          const low = !isNaN(num) && num < cut;
+          return { lvl: low ? 1 : 0, typo: false, status: low ? 'ไขมันดีต่ำกว่าเกณฑ์' : 'ปกติ', refText };
+        }
+
+        case 'uric_acid': {
+          if (!isNaN(num) && num >= 30) return { lvl: 0, typo: true, status: 'อาจพิมพ์ผิด', refText: `ค่า Uric ${num} อยู่นอกช่วงปกติ กรุณาตรวจสอบ` };
+          const cut = isMale ? r.uric_m : r.uric_f;
+          const refText = `เกณฑ์${refYrLabel} (${sexLbl}): ปกติ ≤ ${cut} mg% | สูงมาก ≥ ${r.uric_lvl3} mg%`;
+          const status = ev.uricLvl === 3 ? 'สูงมาก' : (ev.uricLvl === 2 ? 'สูงกว่าเกณฑ์' : 'ปกติ');
+          return { lvl: ev.uricLvl, typo: false, status, refText };
+        }
+
+        case 'ua_ph': {
+          if (!isNaN(num) && (num >= 15 || num <= 0)) return { lvl: 0, typo: true, status: 'อาจพิมพ์ผิด', refText: `ค่า pH ${num} อยู่นอกช่วง 0–14 กรุณาตรวจสอบ` };
+          const refText = 'เกณฑ์มาตรฐาน UA: ปกติ 4.5 – 8.0';
+          const bad = !isNaN(num) && (num < 4.5 || num > 8.0);
+          return { lvl: bad ? 1 : 0, typo: false, status: bad ? 'นอกเกณฑ์ปกติ' : 'ปกติ', refText };
+        }
+
+        case 'ua_spgr': {
+          if (!isNaN(num) && (num > 1.06 || num < 0.99)) return { lvl: 0, typo: true, status: 'อาจพิมพ์ผิด (ทศนิยม)', refText: `ค่า Sp.gr. = ${num} ผิดปกติ (ปกติ 1.003–1.030) อาจลืมใส่จุดทศนิยม` };
+          const refText = 'เกณฑ์มาตรฐาน UA: ปกติ 1.003 – 1.030';
+          const bad = !isNaN(num) && (num > 1.030 || num < 1.003);
+          return { lvl: bad ? 1 : 0, typo: false, status: bad ? (num > 1.030 ? 'ปัสสาวะเข้มข้น' : 'ปัสสาวะเจือจาง') : 'ปกติ', refText };
+        }
+
+        case 'ua_protein': {
+          const refText = `เกณฑ์${refYrLabel}: ปกติ -ve (Negative) | Trace = เล็กน้อย | 1+ = ปานกลาง | ≥2+ = มาก`;
+          const status = ev.uaProteinLvl === 3 ? 'ผิดปกติมาก' : (ev.uaProteinLvl === 2 ? 'ผิดปกติปานกลาง' : (ev.uaProteinLvl === 1 ? 'ผิดปกติเล็กน้อย (Trace)' : 'ปกติ'));
+          return { lvl: ev.uaProteinLvl, typo: false, status, refText };
+        }
+
+        case 'ua_sugar': {
+          const refText = `เกณฑ์${refYrLabel}: ปกติ -ve (Negative) | Trace = เล็กน้อย | ≥1+ = ปานกลาง`;
+          const status = ev.uaSugarLvl >= 2 ? 'พบน้ำตาลในปัสสาวะ' : (ev.uaSugarLvl === 1 ? 'ผิดปกติเล็กน้อย (Trace)' : 'ปกติ');
+          return { lvl: ev.uaSugarLvl, typo: false, status, refText };
+        }
+
+        case 'ua_rbc': {
+          const refText = `เกณฑ์${refYrLabel}: ปกติ ≤ ${r.ua_rbc_max} /HPF | ปานกลาง >${r.ua_rbc_max} | มาก ≥10 /HPF`;
+          const status = ev.uaRbcLvl === 3 ? 'พบเม็ดเลือดแดงมาก' : (ev.uaRbcLvl === 2 ? 'พบเม็ดเลือดแดงเกินเกณฑ์' : 'ปกติ');
+          return { lvl: ev.uaRbcLvl, typo: false, status, refText };
+        }
+
+        case 'ua_wbc': {
+          const refText = `เกณฑ์${refYrLabel}: ปกติ ≤ ${r.ua_wbc_max} /HPF | ปานกลาง >${r.ua_wbc_max} | มาก ≥20 /HPF`;
+          const status = ev.uaWbcLvl === 3 ? 'พบเม็ดเลือดขาวมาก' : (ev.uaWbcLvl === 2 ? 'พบเม็ดเลือดขาวเกินเกณฑ์' : 'ปกติ');
+          return { lvl: ev.uaWbcLvl, typo: false, status, refText };
+        }
+
+        case 'bun': {
+          const refText = 'เกณฑ์มาตรฐานไต: ปกติ 7 – 20 mg%';
+          let lvl = 0, status = 'ปกติ';
+          if (!isNaN(num) && num > 20) { lvl = num > 25 ? 2 : 1; status = lvl === 2 ? 'สูงปานกลาง' : 'สูงกว่าเกณฑ์เล็กน้อย'; }
+          return { lvl, typo: false, status, refText };
+        }
+
+        case 'cr': {
+          if (!isNaN(num) && num >= 20) return { lvl: 0, typo: true, status: 'อาจพิมพ์ผิด', refText: `ค่า Cr. ${num} อยู่นอกช่วงปกติ กรุณาตรวจสอบ` };
+          const cut = isMale ? 1.2 : 1.0;
+          const refText = `เกณฑ์มาตรฐานไต (${sexLbl}): ปกติ ≤ ${cut.toFixed(1)} mg%`;
+          let lvl = 0, status = 'ปกติ';
+          if (!isNaN(num) && num > cut) { lvl = num > cut + 0.3 ? 2 : 1; status = lvl === 2 ? 'สูงปานกลาง' : 'สูงกว่าเกณฑ์เล็กน้อย'; }
+          return { lvl, typo: false, status, refText };
+        }
+
+        case 'gfr': {
+          if (!isNaN(num) && num > 200) return { lvl: 0, typo: true, status: 'อาจพิมพ์ผิด', refText: `ค่า GFR ${num} อยู่นอกช่วงปกติ กรุณาตรวจสอบ` };
+          const refText = `เกณฑ์${refYrLabel}: ปกติ ≥ ${r.gfr_lvl2} | ปานกลาง <${r.gfr_lvl2} | ต่ำมาก <${r.gfr_lvl3} mL/min`;
+          const status = ev.gfrLvl === 3 ? 'การทำงานของไตลดลงมาก' : (ev.gfrLvl === 2 ? 'การทำงานของไตลดลง' : 'ปกติ');
+          return { lvl: ev.gfrLvl, typo: false, status, refText };
+        }
+
+        case 'sgot': {
+          const refText = `เกณฑ์${refYrLabel}: ปกติ < ${r.sgot_lvl2} U/L | ปานกลาง ≥${r.sgot_lvl2} | มาก ≥${r.sgot_lvl3} U/L`;
+          let lvl = 0, status = 'ปกติ';
+          if (!isNaN(num) && num >= r.sgot_lvl2) { lvl = num >= r.sgot_lvl3 ? 3 : 2; status = lvl === 3 ? 'ค่าตับสูงมาก' : 'ค่าตับสูงปานกลาง'; }
+          return { lvl, typo: false, status, refText };
+        }
+
+        case 'sgpt': {
+          const refText = `เกณฑ์${refYrLabel}: ปกติ < ${r.sgpt_lvl2} U/L | ปานกลาง ≥${r.sgpt_lvl2} | มาก ≥${r.sgpt_lvl3} U/L`;
+          let lvl = 0, status = 'ปกติ';
+          if (!isNaN(num) && num >= r.sgpt_lvl2) { lvl = num >= r.sgpt_lvl3 ? 3 : 2; status = lvl === 3 ? 'ค่าตับสูงมาก' : 'ค่าตับสูงปานกลาง'; }
+          return { lvl, typo: false, status, refText };
+        }
+
+        case 'alp': {
+          const cut = r.alp_high || 120;
+          const refText = `เกณฑ์${refYrLabel}: ปกติ ≤ ${cut} U/L`;
+          let lvl = 0, status = 'ปกติ';
+          if (!isNaN(num) && num > cut) { lvl = num >= cut * 1.5 ? 3 : 2; status = lvl === 3 ? 'สูงมาก' : 'สูงกว่าเกณฑ์'; }
+          return { lvl, typo: false, status, refText };
+        }
+
+        case 'cxr': {
+          const refText = 'เกณฑ์ปกติ: Normal / ปกติ';
+          return { lvl: ev.cxrLvl, typo: false, status: ev.cxrLvl ? 'ผล X-ray ผิดปกติ' : 'ปกติ', refText };
+        }
+
+        default:
+          return { lvl: 0, typo: false, status: '', refText: '' };
+      }
+    }
+
     // 7. INDIVIDUAL VIEW & 3 SLIDE THEMES (STRICT YEAR LOCK)
     function getPersonRecords(staffId, maxYears = 4, upToYear = null) {
       let recs = healthRecords.filter(r => r.staff_id === staffId);
@@ -1441,7 +1715,62 @@
       else { const d = buildAutoAdvice(staff, latestRec, targetYear); probTa.value = d.problems; advTa.value = d.advice; }
 
       const fullCols = [['น้ำหนัก','weight_kg'],['BMI','bmi'],['รอบเอว','waist_cm'],['ความดัน','bp_text'],['Hb','hb'],['Hct','hct'],['WBC','wbc'],['Platelet','plt'],['MCV','mcv'],['FBS','fbs'],['Chol','chol'],['TG','tg'],['LDL','ldl'],['HDL','hdl'],['Uric','uric_acid'],['UA pH','ua_ph'],['UA Sp.gr.','ua_spgr'],['UA Protein','ua_protein'],['UA Sugar','ua_sugar'],['UA RBC','ua_rbc'],['UA WBC','ua_wbc'],['BUN','bun'],['Cr.','cr'],['GFR','gfr'],['SGOT','sgot'],['SGPT','sgpt'],['Alk. Phos','alp'],['CXR','cxr'],['ออกกำลังกาย','exercise'],['ความเห็นแพทย์','doctor_note']];
-      document.getElementById('indFullLabTable').innerHTML = allRecs.length ? `<table class="w-full text-xs border-collapse bg-white"><thead><tr class="bg-slate-200 text-slate-800"><th class="p-1.5 border text-left">รายการตรวจ</th>${allRecs.map(r => `<th class="p-1.5 border text-center whitespace-nowrap">ปี ${r.year_be} <button onclick="openRecordModal('${staff.id}', ${r.year_be})" class="ml-1 text-amber-700" title="แก้ไขปี ${r.year_be}">✏️</button></th>`).join('')}</tr></thead><tbody>${fullCols.map(([lbl, key]) => `<tr class="hover:bg-slate-50"><td class="p-1.5 border font-semibold text-slate-700">${lbl}</td>${allRecs.map(r => { const v = r[key], bad = (key === 'ua_spgr' && v != null && (v > 1.06 || v < 0.99)); return `<td class="p-1.5 border text-center ${bad ? 'bg-amber-100 text-red-700 font-bold' : ''}">${v ?? '-'}</td>`; }).join('')}</tr>`).join('')}</tbody></table>` : `<p class="text-xs text-slate-400">ยังไม่มีข้อมูลผลตรวจ</p>`;
+      if (allRecs.length) {
+        const yrMeta = allRecs.map(r => ({
+          rec: r,
+          ref: getRulesForYear(r.year_be),
+          ev: evaluateClinical(staff, r, r.year_be)
+        }));
+        const labLegend = `
+          <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 bg-white border border-slate-200 rounded-lg px-3 py-1.5">
+            <div class="flex flex-wrap items-center gap-3">
+              <span class="inline-flex items-center gap-1.5"><span class="w-4 h-3.5 rounded border border-slate-300 bg-white inline-block"></span> ปกติ</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-4 h-3.5 rounded border border-amber-300 lab-lvl-1 inline-block"></span> ผิดปกติเล็กน้อย / เฝ้าระวัง</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-4 h-3.5 rounded border border-orange-300 lab-lvl-2 inline-block"></span> ผิดปกติปานกลาง</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-4 h-3.5 rounded border border-red-300 lab-lvl-3 inline-block"></span> ผิดปกติมาก / วิกฤต</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-4 h-3.5 rounded border border-amber-400 lab-typo inline-block text-center text-[9px] leading-3">⚠</span> ค่าที่อาจพิมพ์ผิด</span>
+            </div>
+            <span class="text-slate-400">ชี้เมาส์ที่ช่องผลตรวจเพื่อดูเกณฑ์อ้างอิงของปีนั้น</span>
+          </div>`;
+        const bClsMap = { 1: 'bg-amber-200 text-amber-950', 2: 'bg-orange-300 text-orange-950', 3: 'bg-red-500 text-white' };
+        document.getElementById('indFullLabTable').innerHTML = labLegend + `
+          <table class="w-full text-xs border-collapse bg-white">
+            <thead>
+              <tr class="bg-slate-200 text-slate-800">
+                <th class="p-1.5 border text-left sticky left-0 bg-slate-200 z-10 min-w-[110px]">รายการตรวจ</th>
+                ${yrMeta.map(m => `<th class="p-1.5 border text-center whitespace-nowrap ${Number(m.rec.year_be) === targetYear ? 'bg-teal-100 text-clinical-900' : ''}">ปี ${m.rec.year_be} <button onclick="openRecordModal('${staff.id}', ${m.rec.year_be})" class="ml-1 text-amber-700 hover:scale-110 transition" title="แก้ไขปี ${m.rec.year_be}">✏️</button></th>`).join('')}
+              </tr>
+            </thead>
+            <tbody>
+              ${fullCols.map(([lbl, key]) => `
+                <tr class="hover:bg-slate-50/80">
+                  <td class="p-1.5 border font-semibold text-slate-700 sticky left-0 bg-white z-10 whitespace-nowrap">${lbl}</td>
+                  ${yrMeta.map(m => {
+                    const v = m.rec[key];
+                    const hasVal = v !== null && v !== undefined && String(v).trim() !== '' && String(v).trim() !== '-';
+                    const ce = evaluateLabCell(staff, m.rec, key, m.ev, m.ref);
+                    let cls = '';
+                    let bCls = 'bg-emerald-600 text-white';
+                    if (ce.typo) { cls = 'lab-typo'; bCls = 'bg-amber-400 text-slate-950'; }
+                    else if (ce.lvl === 3) { cls = 'lab-lvl-3'; bCls = bClsMap[3]; }
+                    else if (ce.lvl === 2) { cls = 'lab-lvl-2'; bCls = bClsMap[2]; }
+                    else if (ce.lvl === 1) { cls = 'lab-lvl-1'; bCls = bClsMap[1]; }
+                    const disp = hasVal ? (ce.typo ? `⚠️ ${v}` : v) : '-';
+                    const tipTitle = `${lbl} ปี ${m.rec.year_be}`;
+                    const tipAttrs = (hasVal && ce.refText)
+                      ? `data-tip-title="${escAttr(tipTitle)}" data-tip-badge="${escAttr(ce.status)}" data-tip-bcls="${bCls}" data-tip="${escAttr(ce.refText)}" title="${escAttr(tipTitle + ' (' + ce.status + ') — ' + ce.refText)}" onmouseenter="showLabTip(event, this)" onmousemove="moveLabTip(event)" onmouseleave="hideLabTip()"`
+                      : '';
+                    const cursorCls = (hasVal && ce.refText) ? 'cursor-help' : '';
+                    const noteCls = key === 'doctor_note' ? 'text-left text-[11px] max-w-[180px]' : 'text-center whitespace-nowrap';
+                    return `<td class="p-1.5 border ${noteCls} ${cls} ${cursorCls}" ${tipAttrs}>${disp}</td>`;
+                  }).join('')}
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>`;
+      } else {
+        document.getElementById('indFullLabTable').innerHTML = `<p class="text-xs text-slate-400">ยังไม่มีข้อมูลผลตรวจ</p>`;
+      }
       lucide.createIcons();
     }
 
