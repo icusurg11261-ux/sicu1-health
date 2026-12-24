@@ -263,6 +263,7 @@
                   <div class="flex flex-wrap items-center gap-2">
                     <span id="indBloodBadge" class="px-3 py-1 rounded-md font-bold text-xs shadow-sm">Group -</span>
                     <span id="indTenureBadge" class="px-2.5 py-1 rounded-md font-semibold text-[11px] bg-white/80 text-slate-700 border border-slate-200"></span>
+                    <span id="indPanelModeBadge" class="hidden px-2.5 py-1 rounded-md font-semibold text-[11px] bg-sky-100 text-sky-900 border border-sky-200"></span>
                     <span id="indChronicBadge" class="hidden px-2.5 py-1 rounded-md font-semibold text-[11px] bg-red-100 text-red-700 border border-red-200"></span>
                   </div>
                 </div>
@@ -280,19 +281,20 @@
 
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <div class="border border-slate-200 rounded-xl p-3.5 bg-white">
-              <div class="flex items-center justify-between mb-2"><h3 class="font-bold text-sm text-slate-800">ไขมันในเลือด</h3><span id="refHintLipid" class="text-[10px] text-slate-400"></span></div>
+              <div class="flex items-center justify-between mb-2"><h3 id="chartTitle1" class="font-bold text-sm text-slate-800">ไขมันในเลือด</h3><span id="refHintLipid" class="text-[10px] text-slate-400"></span></div>
               <div class="h-44"><canvas id="chartLipid"></canvas></div>
               <div id="tableLipid" class="mt-2 overflow-x-auto"></div>
             </div>
             <div class="border border-slate-200 rounded-xl p-3.5 bg-white">
-              <div class="flex items-center justify-between mb-2"><h3 class="font-bold text-sm text-slate-800">การทำงานของไต</h3><span id="refHintKidney" class="text-[10px] text-slate-400"></span></div>
+              <div class="flex items-center justify-between mb-2"><h3 id="chartTitle2" class="font-bold text-sm text-slate-800">การทำงานของไต</h3><span id="refHintKidney" class="text-[10px] text-slate-400"></span></div>
               <div class="h-44"><canvas id="chartKidney"></canvas></div>
               <div id="tableKidney" class="mt-2 overflow-x-auto"></div>
             </div>
-            <div class="border border-slate-200 rounded-xl p-3.5 bg-white">
-              <div class="flex items-center justify-between mb-2"><h3 class="font-bold text-sm text-slate-800">การทำงานของตับ</h3><span id="refHintLiver" class="text-[10px] text-slate-400"></span></div>
-              <div class="h-44"><canvas id="chartLiver"></canvas></div>
+            <div class="border border-slate-200 rounded-xl p-3.5 bg-white flex flex-col">
+              <div class="flex items-center justify-between mb-2"><h3 id="chartTitle3" class="font-bold text-sm text-slate-800">การทำงานของตับ</h3><span id="refHintLiver" class="text-[10px] text-slate-400"></span></div>
+              <div id="chartWrap3" class="h-44"><canvas id="chartLiver"></canvas></div>
               <div id="tableLiver" class="mt-2 overflow-x-auto"></div>
+              <div id="basicUaCxrWrap" class="hidden flex-1 flex flex-col justify-between overflow-x-auto"></div>
             </div>
           </div>
 
@@ -1128,6 +1130,134 @@
       ];
     }
 
+    // Helpers: Auto-detect Basic (<35: CBC/UA/CXR) vs Full (>=35: Lipid/Kidney/Liver) panel
+    function hasChemistryPanel(recs) {
+      return (recs || []).some(r =>
+        r && [r.chol, r.tg, r.bun, r.cr, r.gfr, r.sgot, r.sgpt, r.alp].some(v => v != null && Number(v) > 0)
+      );
+    }
+
+    function summarizeUaResult(rec, ev) {
+      if (!rec) return { text: '-', lvl: 0 };
+      const hasAnyUa = [rec.ua_protein, rec.ua_sugar, rec.ua_rbc, rec.ua_wbc, rec.ua_ph, rec.ua_spgr]
+        .some(v => v != null && String(v).trim() !== '' && String(v).trim() !== '-');
+      if (!hasAnyUa) return { text: '-', lvl: 0 };
+      const flags = [
+        ev.uaProtein && `Pro:${ev.uaProtein}`,
+        ev.uaSugar && `Sug:${ev.uaSugar}`,
+        ev.uaRbc && `RBC:${ev.uaRbc}`,
+        ev.uaWbc && `WBC:${ev.uaWbc}`
+      ].filter(Boolean);
+      if (!flags.length) return { text: 'ปกติ', lvl: 0 };
+      const maxLvl = Math.max(ev.uaProteinLvl, ev.uaSugarLvl, ev.uaRbcLvl, ev.uaWbcLvl);
+      const joined = flags.join(' ');
+      return { text: joined.length > 16 ? flags[0] + (flags.length > 1 ? ` +${flags.length - 1}` : '') : joined, fullText: joined, lvl: maxLvl };
+    }
+
+    function buildPersonKpis(staff, targetRec, ev, isBasicPanel) {
+      if (!isBasicPanel) {
+        return [
+          { t: 'BMI', v: targetRec?.bmi != null ? Number(targetRec.bmi).toFixed(1) : '-', l: ev.bmiLvl },
+          { t: 'ความดัน', v: targetRec?.bp_text || '-', l: ev.bpLvl },
+          { t: 'Cholesterol', v: targetRec?.chol ?? '-', l: ev.cholLvl },
+          { t: 'Hb (เลือด)', v: targetRec?.hb ?? '-', l: ev.anemiaLvl },
+          { t: 'GFR (ไต)', v: targetRec?.gfr ?? '-', l: ev.gfrLvl },
+          { t: 'ตับ SGOT/PT', v: (targetRec?.sgot != null || targetRec?.sgpt != null) ? `${targetRec.sgot ?? '-'}/${targetRec.sgpt ?? '-'}` : '-', l: ev.liverLvl }
+        ];
+      }
+      const uaSum = summarizeUaResult(targetRec, ev);
+      const cbcVal = (targetRec?.hb != null || targetRec?.hct != null)
+        ? `${targetRec.hb ?? '-'}/${targetRec.hct ?? '-'}`
+        : '-';
+      const cxrVal = targetRec?.cxr && String(targetRec.cxr).trim() !== '-' ? String(targetRec.cxr).trim() : '-';
+      return [
+        { t: 'BMI', v: targetRec?.bmi != null ? Number(targetRec.bmi).toFixed(1) : '-', l: ev.bmiLvl },
+        { t: 'รอบเอว', v: targetRec?.waist_cm != null ? `${targetRec.waist_cm} ซม.` : '-', l: ev.waistLvl },
+        { t: 'ความดัน', v: targetRec?.bp_text || '-', l: ev.bpLvl },
+        { t: 'CBC (Hb/Hct)', v: cbcVal, l: ev.anemiaLvl },
+        { t: 'ปัสสาวะ (UA)', v: uaSum.text, title: uaSum.fullText || uaSum.text, l: uaSum.lvl },
+        { t: 'X-ray ปอด', v: cxrVal, l: ev.cxrLvl }
+      ];
+    }
+
+    function buildUaCxrMatrixData(staff, recs) {
+      const evals = recs.map(r => ({ rec: r, ev: evaluateClinical(staff, r, r.year_be) }));
+      const cleanCell = (v) => (v != null && String(v).trim() !== '' && String(v).trim() !== '-') ? String(v).trim() : '-';
+      return [
+        {
+          label: 'Protein',
+          cells: evals.map(({ rec, ev }) => {
+            const val = cleanCell(rec.ua_protein);
+            return { val, lvl: ev.uaProteinLvl, isNormal: val !== '-' && ev.uaProteinLvl === 0 };
+          })
+        },
+        {
+          label: 'Sugar',
+          cells: evals.map(({ rec, ev }) => {
+            const val = cleanCell(rec.ua_sugar);
+            return { val, lvl: ev.uaSugarLvl, isNormal: val !== '-' && ev.uaSugarLvl === 0 };
+          })
+        },
+        {
+          label: 'UA RBC',
+          cells: evals.map(({ rec, ev }) => {
+            const val = cleanCell(rec.ua_rbc);
+            return { val, lvl: ev.uaRbcLvl, isNormal: val !== '-' && ev.uaRbcLvl === 0 };
+          })
+        },
+        {
+          label: 'UA WBC',
+          cells: evals.map(({ rec, ev }) => {
+            const val = cleanCell(rec.ua_wbc);
+            return { val, lvl: ev.uaWbcLvl, isNormal: val !== '-' && ev.uaWbcLvl === 0 };
+          })
+        },
+        {
+          label: 'X-ray ปอด',
+          cells: evals.map(({ rec, ev }) => {
+            const val = cleanCell(rec.cxr);
+            return { val, lvl: ev.cxrLvl, isNormal: val !== '-' && ev.cxrLvl === 0 };
+          })
+        }
+      ];
+    }
+
+    function renderUaCxrHtmlTable(staff, recs, compact = false) {
+      if (!recs.length) return `<div class="h-44 flex items-center justify-center text-xs text-slate-400">ยังไม่มีข้อมูล UA / X-ray</div>`;
+      const rows = buildUaCxrMatrixData(staff, recs);
+      const cellCls = (c) => {
+        if (c.lvl === 3) return 'bg-red-600 text-white font-bold';
+        if (c.lvl === 2) return 'bg-orange-400 text-slate-900 font-bold';
+        if (c.lvl === 1) return 'bg-amber-100 text-amber-900 font-semibold';
+        if (c.isNormal) return 'bg-emerald-50 text-emerald-800 font-medium';
+        return 'text-slate-400';
+      };
+      const pad = compact ? 'px-1.5 py-1.5 text-[11px]' : 'px-2 py-2 text-xs';
+      return `
+        <table class="w-full border-collapse bg-white text-center rounded-lg overflow-hidden">
+          <thead>
+            <tr class="bg-slate-100 text-slate-700">
+              <th class="border border-slate-300 ${pad} text-left">รายการ</th>
+              ${recs.map(r => `<th class="border border-slate-300 ${pad}">ปี ${String(r.year_be).slice(-2)}</th>`).join('')}
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map(row => `
+              <tr>
+                <td class="border border-slate-300 ${pad} text-left font-semibold text-slate-700 whitespace-nowrap">${row.label}</td>
+                ${row.cells.map(c => `<td class="border border-slate-300 ${pad} ${cellCls(c)}">${c.val}</td>`).join('')}
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+        <div class="mt-2 flex flex-wrap items-center justify-between gap-1 text-[10.5px] text-slate-500">
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-100 border border-emerald-300 inline-block"></span> ปกติ</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-100 border border-amber-300 inline-block"></span> เล็กน้อย</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-orange-400 inline-block"></span> ปานกลาง</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-red-600 inline-block"></span> ผิดปกติมาก</span>
+        </div>`;
+    }
+
     // 7. INDIVIDUAL VIEW & 3 SLIDE THEMES (STRICT YEAR LOCK)
     function getPersonRecords(staffId, maxYears = 4, upToYear = null) {
       let recs = healthRecords.filter(r => r.staff_id === staffId);
@@ -1227,28 +1357,65 @@
         { label: 'ความดันโลหิต', fn: r => r.bp_text || '-' }
       ].map((br, i) => `<tr class="${i % 2 === 0 ? 'bg-slate-100/70' : 'bg-white'} text-slate-800"><td class="px-3 py-1.5 font-semibold">${br.label}</td>${years.length ? recs.map(r => `<td class="px-3 py-1.5 text-center font-medium">${br.fn(r)}</td>`).join('') : `<td class="px-3 py-1.5 text-center text-slate-400">-</td>`}</tr>`).join('');
 
+      const isBasicPanel = !hasChemistryPanel(recs);
+      const isMale = (staff.gender || '').includes('ชาย');
+      const pmEl = document.getElementById('indPanelModeBadge');
+      if (recs.length) {
+        pmEl.classList.remove('hidden');
+        pmEl.textContent = isBasicPanel ? 'ชุดตรวจพื้นฐาน (< 35 ปี: CBC / UA / CXR)' : 'ชุดตรวจครบ (≥ 35 ปี)';
+        pmEl.className = isBasicPanel
+          ? 'px-2.5 py-1 rounded-md font-semibold text-[11px] bg-sky-100 text-sky-900 border border-sky-200'
+          : 'px-2.5 py-1 rounded-md font-semibold text-[11px] bg-emerald-100 text-emerald-900 border border-emerald-200';
+      } else pmEl.classList.add('hidden');
+
       if (latestRec) {
         const tone = (l) => l === 3 ? 'bg-red-50 border-red-300 text-red-800' : (l === 2 ? 'bg-orange-50 border-orange-300 text-orange-900' : (l === 1 ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-emerald-50 border-emerald-200 text-emerald-800'));
         const stTxt = (l) => l === 3 ? 'ผิดปกติมาก' : (l === 2 ? 'ผิดปกติปานกลาง' : (l === 1 ? 'เฝ้าระวัง' : 'ปกติ'));
-        kpiStrip.innerHTML = [
-          { t: 'BMI', v: latestRec.bmi != null ? Number(latestRec.bmi).toFixed(1) : '-', l: latestEval.bmiLvl },
-          { t: 'ความดัน', v: latestRec.bp_text || '-', l: latestEval.bpLvl },
-          { t: 'Cholesterol', v: latestRec.chol ?? '-', l: latestEval.cholLvl },
-          { t: 'Hb (เลือด)', v: latestRec.hb ?? '-', l: latestEval.anemiaLvl },
-          { t: 'GFR (ไต)', v: latestRec.gfr ?? '-', l: latestEval.gfrLvl },
-          { t: 'ตับ SGOT/PT', v: (latestRec.sgot != null || latestRec.sgpt != null) ? `${latestRec.sgot ?? '-'}/${latestRec.sgpt ?? '-'}` : '-', l: latestEval.liverLvl }
-        ].map(p => `<div class="rounded-xl border px-3 py-2 ${tone(p.l)}"><div class="flex items-center justify-between text-[11px] font-semibold opacity-80"><span>${p.t} (ปี ${String(latestYear).slice(-2)})</span><span>${p.v === '-' ? '-' : stTxt(p.l)}</span></div><div class="text-lg font-bold mt-0.5">${p.v}</div></div>`).join('');
+        const kpis = buildPersonKpis(staff, latestRec, latestEval, isBasicPanel);
+        kpiStrip.innerHTML = kpis.map(p => `<div title="${p.title || p.v}" class="rounded-xl border px-3 py-2 ${p.v === '-' ? 'bg-slate-100 border-slate-200 text-slate-500' : tone(p.l)}"><div class="flex items-center justify-between text-[11px] font-semibold opacity-80"><span>${p.t} (ปี ${String(latestYear).slice(-2)})</span><span>${p.v === '-' ? '-' : stTxt(p.l)}</span></div><div class="text-base font-bold mt-0.5 truncate">${p.v}</div></div>`).join('');
       } else kpiStrip.innerHTML = `<div class="col-span-full text-center text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl py-2.5">ยังไม่มีผลตรวจสุขภาพประจำปี พ.ศ. ${latestYear} (ไม่นำผลปีอื่นมาแสดงแทน)</div>`;
-
-      document.getElementById('refHintLipid').textContent = `Chol < ${refInfo.rules.chol_lvl1}, TG < ${refInfo.rules.tg_lvl1}`;
-      document.getElementById('refHintKidney').textContent = `GFR ≥ ${refInfo.rules.gfr_lvl2}`;
-      document.getElementById('refHintLiver').textContent = `SGOT/PT < ${refInfo.rules.sgot_lvl2}`;
 
       const labels = years.map(y => `ปี ${y}`);
       const pal = theme === 'wellness' ? ['#0f766e', '#e76f51', '#52b788'] : (theme === 'modern' ? ['#0284c7', '#e11d48', '#16a34a'] : ['#3b82f6', '#dc2626', '#65a30d']);
-      drawLineChart('lipid', 'chartLipid', labels, [{ label: 'Chol', data: recs.map(r => r.chol), color: pal[0] }, { label: 'TG', data: recs.map(r => r.tg), color: pal[1] }], 'tableLipid');
-      drawLineChart('kidney', 'chartKidney', labels, [{ label: 'BUN', data: recs.map(r => r.bun), color: pal[0] }, { label: 'Cr.', data: recs.map(r => r.cr), color: pal[1] }, { label: 'GFR', data: recs.map(r => r.gfr), color: pal[2] }], 'tableKidney');
-      drawLineChart('liver', 'chartLiver', labels, [{ label: 'SGOT', data: recs.map(r => r.sgot), color: pal[0] }, { label: 'SGPT', data: recs.map(r => r.sgpt), color: pal[1] }, { label: 'Alk', data: recs.map(r => r.alp), color: pal[2] }], 'tableLiver');
+
+      if (!isBasicPanel) {
+        document.getElementById('chartTitle1').textContent = 'ไขมันในเลือด';
+        document.getElementById('chartTitle2').textContent = 'การทำงานของไต';
+        document.getElementById('chartTitle3').textContent = 'การทำงานของตับ';
+        document.getElementById('refHintLipid').textContent = `Chol < ${refInfo.rules.chol_lvl1}, TG < ${refInfo.rules.tg_lvl1}`;
+        document.getElementById('refHintKidney').textContent = `GFR ≥ ${refInfo.rules.gfr_lvl2}`;
+        document.getElementById('refHintLiver').textContent = `SGOT/PT < ${refInfo.rules.sgot_lvl2}`;
+        document.getElementById('chartWrap3').classList.remove('hidden');
+        document.getElementById('tableLiver').classList.remove('hidden');
+        document.getElementById('basicUaCxrWrap').classList.add('hidden');
+
+        drawLineChart('lipid', 'chartLipid', labels, [{ label: 'Chol', data: recs.map(r => r.chol), color: pal[0] }, { label: 'TG', data: recs.map(r => r.tg), color: pal[1] }], 'tableLipid');
+        drawLineChart('kidney', 'chartKidney', labels, [{ label: 'BUN', data: recs.map(r => r.bun), color: pal[0] }, { label: 'Cr.', data: recs.map(r => r.cr), color: pal[1] }, { label: 'GFR', data: recs.map(r => r.gfr), color: pal[2] }], 'tableKidney');
+        drawLineChart('liver', 'chartLiver', labels, [{ label: 'SGOT', data: recs.map(r => r.sgot), color: pal[0] }, { label: 'SGPT', data: recs.map(r => r.sgpt), color: pal[1] }, { label: 'Alk', data: recs.map(r => r.alp), color: pal[2] }], 'tableLiver');
+      } else {
+        document.getElementById('chartTitle1').textContent = 'ความเข้มข้นเลือด (CBC)';
+        document.getElementById('chartTitle2').textContent = 'น้ำหนัก / BMI / รอบเอว';
+        document.getElementById('chartTitle3').textContent = 'ปัสสาวะ (UA) & X-ray ปอด';
+        document.getElementById('refHintLipid').textContent = `Hb ≥ ${isMale ? refInfo.rules.hb_m : refInfo.rules.hb_f}, Hct ≥ ${isMale ? refInfo.rules.hct_m : refInfo.rules.hct_f}`;
+        document.getElementById('refHintKidney').textContent = `BMI < ${refInfo.rules.bmi_over}, เอว ≤ ${isMale ? refInfo.rules.waist_m : refInfo.rules.waist_f}`;
+        document.getElementById('refHintLiver').textContent = `RBC ≤ ${refInfo.rules.ua_rbc_max}, WBC ≤ ${refInfo.rules.ua_wbc_max}`;
+        document.getElementById('chartWrap3').classList.add('hidden');
+        document.getElementById('tableLiver').classList.add('hidden');
+        if (chartInstances.liver) { chartInstances.liver.destroy(); chartInstances.liver = null; }
+        const uaWrap = document.getElementById('basicUaCxrWrap');
+        uaWrap.classList.remove('hidden');
+        uaWrap.innerHTML = renderUaCxrHtmlTable(staff, recs, false);
+
+        drawLineChart('lipid', 'chartLipid', labels, [
+          { label: 'Hb', data: recs.map(r => r.hb), color: pal[0] },
+          { label: 'Hct', data: recs.map(r => r.hct), color: pal[1] }
+        ], 'tableLipid');
+        drawLineChart('kidney', 'chartKidney', labels, [
+          { label: 'น้ำหนัก', data: recs.map(r => r.weight_kg), color: pal[0] },
+          { label: 'BMI', data: recs.map(r => r.bmi != null ? Number(Number(r.bmi).toFixed(1)) : null), color: pal[1] },
+          { label: 'รอบเอว', data: recs.map(r => r.waist_cm), color: pal[2] }
+        ], 'tableKidney');
+      }
 
       if (latestRec && (latestRec.problems_text || latestRec.advice_text)) { probTa.value = latestRec.problems_text || ''; advTa.value = latestRec.advice_text || ''; }
       else { const d = buildAutoAdvice(staff, latestRec, targetYear); probTa.value = d.problems; advTa.value = d.advice; }
@@ -1609,14 +1776,47 @@
       return baseSize;
     }
 
+    function addUaCxrTableToPptx(slide, staff, lastN, boxX, boxY, boxW, fontSize = 9.5, rowH = 0.34) {
+      if (!lastN.length) {
+        slide.addText('ยังไม่มีข้อมูลผลตรวจ', { x: boxX, y: boxY + 0.6, w: boxW, h: 0.5, align: 'center', color: '94A3B8', fontSize: 12, fontFace: 'TH Sarabun New' });
+        return;
+      }
+      const uaRows = buildUaCxrMatrixData(staff, lastN);
+      const cellStyle = (c) => {
+        if (c.lvl === 3) return { fill: 'EF2323', color: 'FFFFFF', bold: true };
+        if (c.lvl === 2) return { fill: 'EA7C17', color: '111827', bold: true };
+        if (c.lvl === 1) return { fill: 'FDE4C8', color: '7C2D12', bold: true };
+        if (c.isNormal) return { fill: 'ECFDF5', color: '065F46', bold: false };
+        return { fill: 'FFFFFF', color: '94A3B8', bold: false };
+      };
+      const hdr = [
+        { text: 'รายการ', options: { fill: 'F1F5F9', color: '1E293B', bold: true, align: 'left' } },
+        ...lastN.map(r => ({ text: `ปี ${String(r.year_be).slice(-2)}`, options: { fill: 'F1F5F9', color: '1E293B', bold: true, align: 'center' } }))
+      ];
+      const body = uaRows.map(row => [
+        { text: row.label, options: { fill: 'F8FAFC', color: '1E293B', bold: true, align: 'left' } },
+        ...row.cells.map(c => {
+          const st = cellStyle(c);
+          return { text: c.val, options: { fill: st.fill, color: st.color, bold: st.bold, align: 'center' } };
+        })
+      ]);
+      const colW = [1.05, ...lastN.map(() => (boxW - 1.05) / lastN.length)];
+      slide.addTable([hdr, ...body], {
+        x: boxX, y: boxY, w: boxW, colW, rowH,
+        fontFace: 'TH Sarabun New', fontSize, margin: [2, 3, 2, 3],
+        border: { type: 'solid', pt: 0.5, color: 'CBD5E1' }, valign: 'middle'
+      });
+    }
+
     function addIndividualSlideToPptx(pptx, staff, recs, theme = 'modern', overrideNotes = null, targetYear = null) {
       const slide = pptx.addSlide();
       const yr = Number(targetYear || (recs.length ? recs[recs.length - 1].year_be : 2569));
       const recsUpTo = recs.filter(r => Number(r.year_be) <= yr);
       const lastN = recsUpTo.slice(-4);
-      // STRICTLY use the record of targetYear (do NOT substitute older year into KPIs/Advice)
       const targetRec = recsUpTo.find(r => Number(r.year_be) === yr) || null;
       const latestEval = evaluateClinical(staff, targetRec, yr), refInfo = getRulesForYear(yr);
+      const isBasicPanel = !hasChemistryPanel(lastN);
+      const isMale = (staff.gender || '').includes('ชาย');
       const draft = buildAutoAdvice(staff, targetRec, yr);
       const probText = overrideNotes?.problems ?? targetRec?.problems_text ?? draft.problems;
       const advText = overrideNotes?.advice ?? targetRec?.advice_text ?? draft.advice;
@@ -1626,6 +1826,7 @@
       const ruleFooterTxt = refInfo.isExact
         ? `อ้างอิงเกณฑ์ผลแล็บปี พ.ศ. ${yr}`
         : `อิงเกณฑ์ผลแล็บปี พ.ศ. ${refInfo.sourceYear || yr}`;
+      const panelTagTxt = isBasicPanel ? 'ชุดตรวจพื้นฐาน (<35 ปี)' : 'ชุดตรวจครบ (≥35 ปี)';
 
       if (theme === 'modern' || theme === 'wellness') {
         const isWell = theme === 'wellness';
@@ -1638,44 +1839,50 @@
         slide.addText(initials, { x: 0.35, y: 0.16, w: 0.98, h: 0.98, align: 'center', valign: 'middle', fontSize: 21, bold: true, color: isWell ? 'FFFFFF' : '0F4C5C', fontFace: 'TH Sarabun New' });
         slide.addText(staff.full_name, { x: 1.48, y: 0.14, w: 4.35, h: 0.42, fontSize: 21, bold: true, color: isWell ? '1B4332' : 'FFFFFF', fontFace: 'TH Sarabun New' });
         slide.addText(`${staff.position || 'เจ้าหน้าที่ SICU 1'}  •  HN ${staff.hn}  •  สูง ${staff.height_cm || '-'} ซม.`, { x: 1.48, y: 0.54, w: 4.45, h: 0.26, fontSize: 12, color: isWell ? '40916C' : 'CCFBF1', fontFace: 'TH Sarabun New' });
-        slide.addShape(pptx.ShapeType.roundRect, { x: 1.48, y: 0.86, w: 1.42, h: 0.3, rectRadius: 0.12, fill: { color: bgFill } });
-        slide.addText(`Group ${staff.blood_group || '-'}`, { x: 1.48, y: 0.86, w: 1.42, h: 0.3, align: 'center', valign: 'middle', fontSize: 12.5, bold: true, color: '0F172A', fontFace: 'TH Sarabun New' });
+        slide.addShape(pptx.ShapeType.roundRect, { x: 1.48, y: 0.86, w: 1.25, h: 0.3, rectRadius: 0.12, fill: { color: bgFill } });
+        slide.addText(`Group ${staff.blood_group || '-'}`, { x: 1.48, y: 0.86, w: 1.25, h: 0.3, align: 'center', valign: 'middle', fontSize: 12, bold: true, color: '0F172A', fontFace: 'TH Sarabun New' });
         const tenureStr = targetRec
-          ? `รายงานปี ${yr} (ประวัติ ${recsUpTo.length} ปี)`
+          ? `ปี ${yr} • ${panelTagTxt}`
           : `ยังไม่มีผลตรวจปี ${yr}`;
-        slide.addShape(pptx.ShapeType.roundRect, { x: 3.0, y: 0.86, w: 2.55, h: 0.3, rectRadius: 0.12, fill: { color: targetRec ? (isWell ? 'FFFFFF' : '155E75') : 'FEF3C7' } });
-        slide.addText(tenureStr, { x: 3.0, y: 0.86, w: 2.55, h: 0.3, align: 'center', valign: 'middle', fontSize: 11.5, bold: true, color: targetRec ? (isWell ? '1B4332' : 'E0F2FE') : '92400E', fontFace: 'TH Sarabun New' });
+        slide.addShape(pptx.ShapeType.roundRect, { x: 2.82, y: 0.86, w: 3.1, h: 0.3, rectRadius: 0.12, fill: { color: targetRec ? (isWell ? 'FFFFFF' : '155E75') : 'FEF3C7' } });
+        slide.addText(tenureStr, { x: 2.82, y: 0.86, w: 3.1, h: 0.3, align: 'center', valign: 'middle', fontSize: 11, bold: true, color: targetRec ? (isWell ? '1B4332' : 'E0F2FE') : '92400E', fontFace: 'TH Sarabun New' });
 
         const thColor = isWell ? '2D6A4F' : '1E293B';
         const tHead = [{ text: 'ข้อมูลพื้นฐาน', options: { fill: thColor, color: 'FFFFFF', bold: true, align: 'left' } }, ...(lastN.length ? lastN.map(r => ({ text: `ปี ${String(r.year_be).slice(-2)}`, options: { fill: thColor, color: 'FFFFFF', bold: true, align: 'center' } })) : [{ text: '-', options: { fill: thColor, color: 'FFFFFF', align: 'center' } }])];
         const mkRow = (lbl, fn, shade) => [{ text: lbl, options: { fill: shade ? 'F1F5F9' : 'FFFFFF', bold: true, color: '1E293B' } }, ...(lastN.length ? lastN.map(r => ({ text: String(fn(r) ?? '-'), options: { fill: shade ? 'F1F5F9' : 'FFFFFF', align: 'center', color: '0F172A' } })) : [{ text: '-', options: { align: 'center' } }])];
         slide.addTable([tHead, mkRow('น้ำหนัก / BMI', r => `${r.weight_kg ?? '-'} / ${r.bmi != null ? Number(r.bmi).toFixed(1) : '-'}`, true), mkRow('รอบเอว / BP', r => `${r.waist_cm ?? '-'} / ${r.bp_text || '-'}`, false)], { x: 6.05, y: 0.14, w: 6.93, h: 1.02, rowH: 0.34, fontFace: 'TH Sarabun New', fontSize: 12, border: { type: 'solid', pt: 0.5, color: 'CBD5E1' }, valign: 'middle' });
 
-        // Row 2: 6 KPI Cards (STRICTLY targetRec of yr)
+        // Row 2: 6 KPI Cards (Auto-switched for Basic vs Full)
         const pillC = (l) => l === 3 ? { bg: 'FEE2E2', bd: 'EF4444', tx: '991B1B', st: 'ผิดปกติมาก' } : (l === 2 ? { bg: 'FFEDD5', bd: 'F97316', tx: '9A3412', st: 'ปานกลาง' } : (l === 1 ? { bg: 'FEF3C7', bd: 'F59E0B', tx: '92400E', st: 'เฝ้าระวัง' } : { bg: 'ECFDF5', bd: '10B981', tx: '065F46', st: 'ปกติ' }));
-        [
-          { t: 'BMI', v: targetRec?.bmi != null ? Number(targetRec.bmi).toFixed(1) : '-', l: latestEval.bmiLvl },
-          { t: 'ความดัน', v: targetRec?.bp_text || '-', l: latestEval.bpLvl },
-          { t: 'Cholesterol', v: targetRec?.chol ?? '-', l: latestEval.cholLvl },
-          { t: 'Hb (เลือด)', v: targetRec?.hb ?? '-', l: latestEval.anemiaLvl },
-          { t: 'GFR (ไต)', v: targetRec?.gfr ?? '-', l: latestEval.gfrLvl },
-          { t: 'ตับ SGOT/PT', v: (targetRec?.sgot != null || targetRec?.sgpt != null) ? `${targetRec.sgot ?? '-'}/${targetRec.sgpt ?? '-'}` : '-', l: latestEval.liverLvl }
-        ].forEach((kp, i) => {
+        const kpiCards = buildPersonKpis(staff, targetRec, latestEval, isBasicPanel);
+        kpiCards.forEach((kp, i) => {
           const pc = kp.v === '-' ? { bg: 'F1F5F9', bd: 'CBD5E1', tx: '64748B', st: targetRec ? '-' : `ไม่มีผลปี ${String(yr).slice(-2)}` } : pillC(kp.l), xPos = 0.35 + i * 2.13;
           slide.addShape(pptx.ShapeType.roundRect, { x: xPos, y: 1.42, w: 2.0, h: 0.58, rectRadius: 0.08, fill: { color: pc.bg }, line: { color: pc.bd, width: 1 } });
           slide.addText(`${kp.t} • ${pc.st}`, { x: xPos + 0.08, y: 1.44, w: 1.84, h: 0.2, fontSize: 9.5, bold: true, color: pc.tx, fontFace: 'TH Sarabun New' });
-          slide.addText(String(kp.v), { x: xPos + 0.08, y: 1.64, w: 1.84, h: 0.32, fontSize: 16.5, bold: true, color: '0F172A', fontFace: 'TH Sarabun New' });
+          const valFs = String(kp.v).length > 10 ? 12.5 : 16;
+          slide.addText(String(kp.v), { x: xPos + 0.08, y: 1.64, w: 1.84, h: 0.32, fontSize: valFs, bold: true, color: '0F172A', fit: 'shrink', fontFace: 'TH Sarabun New' });
         });
 
-        // Row 3: 3 Chart Cards (up to targetYear, null for missing years)
+        // Row 3: 3 Cards (y: 2.10 -> 5.08)
         const pal = isWell ? ['0F766E', 'E76F51', '52B788'] : ['0284C7', 'E11D48', '16A34A'];
-        [
-          { title: `ไขมันในเลือด (Chol < ${refInfo.rules.chol_lvl1})`, x: 0.35, series: [{ name: 'Chol', labels: chartLabels, values: lastN.map(r => r.chol ?? null), color: pal[0], raw: lastN.map(r => r.chol) }, { name: 'TG', labels: chartLabels, values: lastN.map(r => r.tg ?? null), color: pal[1], raw: lastN.map(r => r.tg) }] },
-          { title: `การทำงานของไต (GFR ≥ ${refInfo.rules.gfr_lvl2})`, x: 4.63, series: [{ name: 'BUN', labels: chartLabels, values: lastN.map(r => r.bun ?? null), color: pal[0], raw: lastN.map(r => r.bun) }, { name: 'Cr.', labels: chartLabels, values: lastN.map(r => r.cr ?? null), color: pal[1], raw: lastN.map(r => r.cr) }, { name: 'GFR', labels: chartLabels, values: lastN.map(r => r.gfr ?? null), color: pal[2], raw: lastN.map(r => r.gfr) }] },
-          { title: `การทำงานของตับ (SGOT/PT < ${refInfo.rules.sgot_lvl2})`, x: 8.91, series: [{ name: 'SGOT', labels: chartLabels, values: lastN.map(r => r.sgot ?? null), color: pal[0], raw: lastN.map(r => r.sgot) }, { name: 'SGPT', labels: chartLabels, values: lastN.map(r => r.sgpt ?? null), color: pal[1], raw: lastN.map(r => r.sgpt) }, { name: 'Alk', labels: chartLabels, values: lastN.map(r => r.alp ?? null), color: pal[2], raw: lastN.map(r => r.alp) }] }
-        ].forEach(cs => {
+        const chartSpecs = !isBasicPanel ? [
+          { type: 'chart', title: `ไขมันในเลือด (Chol < ${refInfo.rules.chol_lvl1})`, x: 0.35, series: [{ name: 'Chol', labels: chartLabels, values: lastN.map(r => r.chol ?? null), color: pal[0], raw: lastN.map(r => r.chol) }, { name: 'TG', labels: chartLabels, values: lastN.map(r => r.tg ?? null), color: pal[1], raw: lastN.map(r => r.tg) }] },
+          { type: 'chart', title: `การทำงานของไต (GFR ≥ ${refInfo.rules.gfr_lvl2})`, x: 4.63, series: [{ name: 'BUN', labels: chartLabels, values: lastN.map(r => r.bun ?? null), color: pal[0], raw: lastN.map(r => r.bun) }, { name: 'Cr.', labels: chartLabels, values: lastN.map(r => r.cr ?? null), color: pal[1], raw: lastN.map(r => r.cr) }, { name: 'GFR', labels: chartLabels, values: lastN.map(r => r.gfr ?? null), color: pal[2], raw: lastN.map(r => r.gfr) }] },
+          { type: 'chart', title: `การทำงานของตับ (SGOT/PT < ${refInfo.rules.sgot_lvl2})`, x: 8.91, series: [{ name: 'SGOT', labels: chartLabels, values: lastN.map(r => r.sgot ?? null), color: pal[0], raw: lastN.map(r => r.sgot) }, { name: 'SGPT', labels: chartLabels, values: lastN.map(r => r.sgpt ?? null), color: pal[1], raw: lastN.map(r => r.sgpt) }, { name: 'Alk', labels: chartLabels, values: lastN.map(r => r.alp ?? null), color: pal[2], raw: lastN.map(r => r.alp) }] }
+        ] : [
+          { type: 'chart', title: `ความเข้มข้นเลือด CBC (Hb ≥ ${isMale ? refInfo.rules.hb_m : refInfo.rules.hb_f})`, x: 0.35, series: [{ name: 'Hb', labels: chartLabels, values: lastN.map(r => r.hb ?? null), color: pal[0], raw: lastN.map(r => r.hb) }, { name: 'Hct', labels: chartLabels, values: lastN.map(r => r.hct ?? null), color: pal[1], raw: lastN.map(r => r.hct) }] },
+          { type: 'chart', title: `น้ำหนัก / BMI / รอบเอว (เอว ≤ ${isMale ? refInfo.rules.waist_m : refInfo.rules.waist_f})`, x: 4.63, series: [{ name: 'นน.', labels: chartLabels, values: lastN.map(r => r.weight_kg ?? null), color: pal[0], raw: lastN.map(r => r.weight_kg) }, { name: 'BMI', labels: chartLabels, values: lastN.map(r => r.bmi != null ? Number(Number(r.bmi).toFixed(1)) : null), color: pal[1], raw: lastN.map(r => r.bmi != null ? Number(r.bmi).toFixed(1) : null) }, { name: 'เอว', labels: chartLabels, values: lastN.map(r => r.waist_cm ?? null), color: pal[2], raw: lastN.map(r => r.waist_cm) }] },
+          { type: 'uacxr', title: 'ผลตรวจปัสสาวะ (UA) & X-ray ปอด', x: 8.91 }
+        ];
+
+        chartSpecs.forEach(cs => {
           slide.addShape(pptx.ShapeType.roundRect, { x: cs.x, y: 2.10, w: 4.07, h: 2.98, rectRadius: 0.08, fill: { color: 'FFFFFF' }, line: { color: isWell ? 'B7E4C7' : 'CBD5E1', width: 0.8 } });
-          slide.addText(cs.title, { x: cs.x + 0.1, y: 2.15, w: 3.87, h: 0.24, fontSize: 13, bold: true, color: '0F172A', align: 'center', fontFace: 'TH Sarabun New' });
+          slide.addText(cs.title, { x: cs.x + 0.1, y: 2.15, w: 3.87, h: 0.24, fontSize: 12.5, bold: true, color: '0F172A', align: 'center', fontFace: 'TH Sarabun New' });
+          if (cs.type === 'uacxr') {
+            addUaCxrTableToPptx(slide, staff, lastN, cs.x + 0.1, 2.52, 3.87, 10, 0.36);
+            slide.addText('เขียว = ปกติ  •  ส้มอ่อน/ส้ม/แดง = ผิดปกติเล็กน้อย/กลาง/มาก', { x: cs.x + 0.1, y: 4.78, w: 3.87, h: 0.22, fontSize: 8.5, color: '64748B', align: 'center', fontFace: 'TH Sarabun New' });
+            return;
+          }
           if (lastN.length && cs.series.some(s => s.raw.some(v => v != null))) {
             slide.addChart(pptx.ChartType.line, cs.series.map(s => ({ name: s.name, labels: s.labels, values: s.values })), {
               x: cs.x + 0.08, y: 2.40, w: 3.9, h: 1.54,
@@ -1708,11 +1915,11 @@
           { text: advText, options: { fontSize: aFs, color: '1E293B', paraSpaceAfter: 1 } }
         ], { x: 5.58, y: 5.26, w: 7.30, h: 1.82, valign: 'top', fit: 'shrink', fontFace: 'TH Sarabun New' });
 
-        slide.addText(`หอผู้ป่วยหนักศัลยกรรม 1 โรงพยาบาลอุดรธานี • รายงานปี พ.ศ. ${yr} • ${ruleFooterTxt}`, { x: 0.35, y: 7.20, w: 12.63, h: 0.22, fontSize: 9.5, color: '94A3B8', align: 'right', fontFace: 'TH Sarabun New' });
+        slide.addText(`หอผู้ป่วยหนักศัลยกรรม 1 โรงพยาบาลอุดรธานี • รายงานปี พ.ศ. ${yr} (${panelTagTxt}) • ${ruleFooterTxt}`, { x: 0.35, y: 7.20, w: 12.63, h: 0.22, fontSize: 9.5, color: '94A3B8', align: 'right', fontFace: 'TH Sarabun New' });
         return;
       }
 
-      // CLASSIC THEME
+      // CLASSIC THEME (AUTO-ADAPTED FOR BASIC <35 vs FULL >=35)
       slide.background = { color: 'FFFFFF' };
       slide.addShape(pptx.ShapeType.ellipse, { x: 0.35, y: 0.22, w: 1.05, h: 1.05, fill: { color: 'E2E8F0' }, line: { color: 'FFFFFF', width: 2 } });
       slide.addText(initials, { x: 0.35, y: 0.22, w: 1.05, h: 1.05, align: 'center', valign: 'middle', fontSize: 22, bold: true, color: '0F766E', fontFace: 'TH Sarabun New' });
@@ -1725,12 +1932,22 @@
       const mkCR = (lbl, fn, sh) => [{ text: lbl, options: { fill: sh ? 'E5E7EB' : 'FFFFFF', bold: true, align: 'left' } }, ...(lastN.length ? lastN.map(r => ({ text: String(fn(r) ?? '-'), options: { fill: sh ? 'E5E7EB' : 'FFFFFF', align: 'center' } })) : [{ text: '-', options: { align: 'center' } }])];
       slide.addTable([cHead, mkCR('น้ำหนัก', r => r.weight_kg, true), mkCR('BMI', r => r.bmi != null ? Number(r.bmi).toFixed(2) : '-', false), mkCR('รอบเอว', r => r.waist_cm, true)], { x: 4.75, y: 0.22, w: 8.2, rowH: 0.34, fontFace: 'TH Sarabun New', fontSize: 13.5, border: { type: 'solid', pt: 0.5, color: 'CBD5E1' }, valign: 'middle' });
 
-      [
-        { title: 'ไขมันในเลือด', x: 0.35, series: [{ name: 'Chol', labels: chartLabels, values: lastN.map(r => r.chol ?? null), color: '3B82F6', raw: lastN.map(r => r.chol) }, { name: 'TG', labels: chartLabels, values: lastN.map(r => r.tg ?? null), color: 'DC2626', raw: lastN.map(r => r.tg) }] },
-        { title: 'การทำงานของไต', x: 4.62, series: [{ name: 'BUN', labels: chartLabels, values: lastN.map(r => r.bun ?? null), color: '3B82F6', raw: lastN.map(r => r.bun) }, { name: 'Cr.', labels: chartLabels, values: lastN.map(r => r.cr ?? null), color: 'DC2626', raw: lastN.map(r => r.cr) }, { name: 'GFR', labels: chartLabels, values: lastN.map(r => r.gfr ?? null), color: '65A30D', raw: lastN.map(r => r.gfr) }] },
-        { title: 'การทำงานของตับ', x: 8.88, series: [{ name: 'SGOT', labels: chartLabels, values: lastN.map(r => r.sgot ?? null), color: '3B82F6', raw: lastN.map(r => r.sgot) }, { name: 'SGPT', labels: chartLabels, values: lastN.map(r => r.sgpt ?? null), color: 'DC2626', raw: lastN.map(r => r.sgpt) }, { name: 'Alk', labels: chartLabels, values: lastN.map(r => r.alp ?? null), color: '65A30D', raw: lastN.map(r => r.alp) }] }
-      ].forEach(cs => {
+      const classicSpecs = !isBasicPanel ? [
+        { type: 'chart', title: 'ไขมันในเลือด', x: 0.35, series: [{ name: 'Chol', labels: chartLabels, values: lastN.map(r => r.chol ?? null), color: '3B82F6', raw: lastN.map(r => r.chol) }, { name: 'TG', labels: chartLabels, values: lastN.map(r => r.tg ?? null), color: 'DC2626', raw: lastN.map(r => r.tg) }] },
+        { type: 'chart', title: 'การทำงานของไต', x: 4.62, series: [{ name: 'BUN', labels: chartLabels, values: lastN.map(r => r.bun ?? null), color: '3B82F6', raw: lastN.map(r => r.bun) }, { name: 'Cr.', labels: chartLabels, values: lastN.map(r => r.cr ?? null), color: 'DC2626', raw: lastN.map(r => r.cr) }, { name: 'GFR', labels: chartLabels, values: lastN.map(r => r.gfr ?? null), color: '65A30D', raw: lastN.map(r => r.gfr) }] },
+        { type: 'chart', title: 'การทำงานของตับ', x: 8.88, series: [{ name: 'SGOT', labels: chartLabels, values: lastN.map(r => r.sgot ?? null), color: '3B82F6', raw: lastN.map(r => r.sgot) }, { name: 'SGPT', labels: chartLabels, values: lastN.map(r => r.sgpt ?? null), color: 'DC2626', raw: lastN.map(r => r.sgpt) }, { name: 'Alk', labels: chartLabels, values: lastN.map(r => r.alp ?? null), color: '65A30D', raw: lastN.map(r => r.alp) }] }
+      ] : [
+        { type: 'chart', title: 'ความเข้มข้นเลือด (CBC)', x: 0.35, series: [{ name: 'Hb', labels: chartLabels, values: lastN.map(r => r.hb ?? null), color: '3B82F6', raw: lastN.map(r => r.hb) }, { name: 'Hct', labels: chartLabels, values: lastN.map(r => r.hct ?? null), color: 'DC2626', raw: lastN.map(r => r.hct) }] },
+        { type: 'chart', title: 'น้ำหนัก / BMI / รอบเอว', x: 4.62, series: [{ name: 'นน.', labels: chartLabels, values: lastN.map(r => r.weight_kg ?? null), color: '3B82F6', raw: lastN.map(r => r.weight_kg) }, { name: 'BMI', labels: chartLabels, values: lastN.map(r => r.bmi != null ? Number(Number(r.bmi).toFixed(1)) : null), color: 'DC2626', raw: lastN.map(r => r.bmi != null ? Number(r.bmi).toFixed(1) : null) }, { name: 'เอว', labels: chartLabels, values: lastN.map(r => r.waist_cm ?? null), color: '65A30D', raw: lastN.map(r => r.waist_cm) }] },
+        { type: 'uacxr', title: 'ปัสสาวะ (UA) & X-ray ปอด', x: 8.88 }
+      ];
+
+      classicSpecs.forEach(cs => {
         slide.addText(cs.title, { x: cs.x, y: 1.76, w: 4.05, h: 0.28, align: 'center', fontSize: 14.5, bold: true, color: '0F172A', fontFace: 'TH Sarabun New' });
+        if (cs.type === 'uacxr') {
+          addUaCxrTableToPptx(slide, staff, lastN, cs.x, 2.15, 4.05, 10.5, 0.42);
+          return;
+        }
         if (lastN.length && cs.series.some(s => s.raw.some(v => v != null))) slide.addChart(pptx.ChartType.line, cs.series.map(s => ({ name: s.name, labels: s.labels, values: s.values })), { x: cs.x, y: 2.04, w: 4.05, h: 1.82, chartColors: cs.series.map(s => s.color), showLegend: false, lineSize: 2, lineDataSymbol: 'circle', lineDataSymbolSize: 6, catAxisLabelFontSize: 9, valAxisLabelFontSize: 9 });
         if (lastN.length) {
           const mtRows = [[{ text: 'ค่า', options: { fill: 'F1F5F9', bold: true } }, ...lastN.map(r => ({ text: String(r.year_be), options: { fill: 'F1F5F9', bold: true, align: 'center' } }))], ...cs.series.map(s => [{ text: s.name, options: { bold: true, color: s.color } }, ...s.raw.map(v => ({ text: v != null ? String(v) : '-', options: { align: 'center' } }))])];
@@ -2051,37 +2268,50 @@
         return;
       }
 
-      // Individual Person Slide (STRICTLY locked to slide.year!)
+      // Individual Person Slide (STRICTLY locked to slide.year + AUTO BASIC <35 / FULL >=35)
       const staff = slide.staff, yr = Number(slide.year);
       const recsUpTo = getPersonRecords(staff.id, 99, yr);
       const last4 = recsUpTo.slice(-4);
       const targetRec = recsUpTo.find(r => Number(r.year_be) === yr) || null;
       const ev = evaluateClinical(staff, targetRec, yr), refInfo = getRulesForYear(yr);
+      const isBasicPanel = !hasChemistryPanel(last4);
+      const isMale = (staff.gender || '').includes('ชาย');
       const draft = buildAutoAdvice(staff, targetRec, yr);
       const probText = (targetRec?.problems_text || draft.problems).replace(/\n/g, '<br>');
       const advText = (targetRec?.advice_text || draft.advice).replace(/\n/g, '<br>');
       const initials = (staff.nickname || staff.full_name || '?').replace(/^(น\.ส\.|นาง|นาย)\s*/, '').slice(0, 2);
       const badgeTone = (l) => l === 3 ? 'bg-red-50 border-red-300 text-red-800' : (l === 2 ? 'bg-orange-50 border-orange-300 text-orange-900' : (l === 1 ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-emerald-50 border-emerald-200 text-emerald-800'));
       const stTxt = (l) => l === 3 ? 'ผิดปกติมาก' : (l === 2 ? 'ปานกลาง' : (l === 1 ? 'เฝ้าระวัง' : 'ปกติ'));
-      const kpis = [
-        { t: 'BMI', v: targetRec?.bmi != null ? Number(targetRec.bmi).toFixed(1) : '-', l: ev.bmiLvl },
-        { t: 'ความดัน', v: targetRec?.bp_text || '-', l: ev.bpLvl },
-        { t: 'Cholesterol', v: targetRec?.chol ?? '-', l: ev.cholLvl },
-        { t: 'Hb (เลือด)', v: targetRec?.hb ?? '-', l: ev.anemiaLvl },
-        { t: 'GFR (ไต)', v: targetRec?.gfr ?? '-', l: ev.gfrLvl },
-        { t: 'ตับ SGOT/PT', v: (targetRec?.sgot != null || targetRec?.sgpt != null) ? `${targetRec.sgot ?? '-'}/${targetRec.sgpt ?? '-'}` : '-', l: ev.liverLvl }
-      ];
+      const kpis = buildPersonKpis(staff, targetRec, ev, isBasicPanel);
       const pal = theme === 'wellness' ? ['#0f766e', '#e76f51', '#52b788'] : (theme === 'modern' ? ['#0284c7', '#e11d48', '#16a34a'] : ['#3b82f6', '#dc2626', '#65a30d']);
-      const lipidS = [{ label: 'Chol', data: last4.map(r => r.chol), color: pal[0] }, { label: 'TG', data: last4.map(r => r.tg), color: pal[1] }];
-      const kidneyS = [{ label: 'BUN', data: last4.map(r => r.bun), color: pal[0] }, { label: 'Cr.', data: last4.map(r => r.cr), color: pal[1] }, { label: 'GFR', data: last4.map(r => r.gfr), color: pal[2] }];
-      const liverS = [{ label: 'SGOT', data: last4.map(r => r.sgot), color: pal[0] }, { label: 'SGPT', data: last4.map(r => r.sgpt), color: pal[1] }, { label: 'Alk', data: last4.map(r => r.alp), color: pal[2] }];
       const miniTbl = (series) => `<table class="w-full text-[11px] border-collapse text-center mt-1.5"><thead><tr class="bg-slate-100"><th class="border px-1 py-0.5 text-left">ค่า</th>${last4.map(r => `<th class="border px-1 py-0.5">${String(r.year_be).slice(-2)}</th>`).join('')}</tr></thead><tbody>${series.map(s => `<tr><td class="border px-1 py-0.5 text-left font-bold" style="color:${s.color}">${s.label}</td>${s.data.map(v => `<td class="border px-1 py-0.5">${v ?? '-'}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+
+      const box1S = !isBasicPanel
+        ? [{ label: 'Chol', data: last4.map(r => r.chol), color: pal[0] }, { label: 'TG', data: last4.map(r => r.tg), color: pal[1] }]
+        : [{ label: 'Hb', data: last4.map(r => r.hb), color: pal[0] }, { label: 'Hct', data: last4.map(r => r.hct), color: pal[1] }];
+      const box2S = !isBasicPanel
+        ? [{ label: 'BUN', data: last4.map(r => r.bun), color: pal[0] }, { label: 'Cr.', data: last4.map(r => r.cr), color: pal[1] }, { label: 'GFR', data: last4.map(r => r.gfr), color: pal[2] }]
+        : [{ label: 'นน.', data: last4.map(r => r.weight_kg), color: pal[0] }, { label: 'BMI', data: last4.map(r => r.bmi != null ? Number(Number(r.bmi).toFixed(1)) : null), color: pal[1] }, { label: 'เอว', data: last4.map(r => r.waist_cm), color: pal[2] }];
+      const box3S = !isBasicPanel
+        ? [{ label: 'SGOT', data: last4.map(r => r.sgot), color: pal[0] }, { label: 'SGPT', data: last4.map(r => r.sgpt), color: pal[1] }, { label: 'Alk', data: last4.map(r => r.alp), color: pal[2] }]
+        : null;
+
+      const box1Title = !isBasicPanel
+        ? `ไขมันในเลือด (Chol &lt; ${refInfo.rules.chol_lvl1})`
+        : `ความเข้มข้นเลือด CBC (Hb ≥ ${isMale ? refInfo.rules.hb_m : refInfo.rules.hb_f})`;
+      const box2Title = !isBasicPanel
+        ? `การทำงานของไต (GFR ≥ ${refInfo.rules.gfr_lvl2})`
+        : `น้ำหนัก / BMI / รอบเอว (เอว ≤ ${isMale ? refInfo.rules.waist_m : refInfo.rules.waist_f})`;
+      const box3Title = !isBasicPanel
+        ? `การทำงานของตับ (SGOT/PT &lt; ${refInfo.rules.sgot_lvl2})`
+        : 'ผลตรวจปัสสาวะ (UA) &amp; X-ray ปอด';
 
       const wrapBg = theme === 'wellness' ? 'bg-[#f7fbf9]' : (theme === 'classic' ? 'bg-white' : 'bg-slate-50');
       const hdrCls = theme === 'wellness' ? 'bg-[#e6f4ee] text-slate-800 border border-emerald-200' : (theme === 'classic' ? 'bg-[#3B869A] text-white' : 'bg-gradient-to-r from-[#0f4c5c] to-[#136f63] text-white');
       const thCls = theme === 'wellness' ? 'bg-[#2d6a4f] text-white' : (theme === 'classic' ? 'bg-[#2c697a] text-white' : 'bg-slate-800 text-white');
       const probCls = theme === 'classic' ? 'bg-[#C0504D] text-white' : (theme === 'wellness' ? 'bg-[#fff5f2] border border-orange-200 text-slate-800' : 'bg-white border border-rose-200 border-l-4 border-l-rose-500 text-slate-800');
       const advCls = theme === 'classic' ? 'bg-[#4BACC6] text-white' : (theme === 'wellness' ? 'bg-[#edf7f4] border border-teal-200 text-slate-800' : 'bg-white border border-teal-200 border-l-4 border-l-teal-600 text-slate-800');
+      const panelTagTxt = isBasicPanel ? 'ชุดตรวจพื้นฐาน (&lt; 35 ปี)' : 'ชุดตรวจครบ (≥ 35 ปี)';
 
       stage.innerHTML = `<div class="${wrapBg} p-5 space-y-3.5">
         <div class="rounded-xl ${hdrCls} p-4 grid grid-cols-12 gap-4 items-center">
@@ -2090,9 +2320,9 @@
             <div>
               <div class="text-xl font-bold leading-tight">${staff.full_name}</div>
               <div class="text-xs opacity-85 mt-0.5">${staff.position || '-'} • HN ${staff.hn} • สูง ${staff.height_cm || '-'} ซม.</div>
-              <div class="flex flex-wrap gap-2 mt-1.5">
+              <div class="flex flex-wrap gap-1.5 mt-1.5">
                 <span class="px-2.5 py-0.5 rounded font-bold text-xs ${staff.blood_group ? 'bg-grp-' + staff.blood_group.toUpperCase() : 'bg-slate-200 text-slate-800'}">Group ${staff.blood_group || '-'}</span>
-                <span class="px-2.5 py-0.5 rounded ${targetRec ? (theme === 'wellness' ? 'bg-white text-emerald-900 border border-emerald-200' : 'bg-white/15') : 'bg-amber-200 text-amber-950'} text-xs font-semibold">${targetRec ? `รายงานปี ${yr} (ประวัติ ${recsUpTo.length} ปี)` : `ยังไม่มีผลตรวจปี ${yr}`}</span>
+                <span class="px-2.5 py-0.5 rounded ${targetRec ? (theme === 'wellness' ? 'bg-white text-emerald-900 border border-emerald-200' : 'bg-white/15') : 'bg-amber-200 text-amber-950'} text-xs font-semibold">${targetRec ? `ปี ${yr} • ${panelTagTxt}` : `ยังไม่มีผลตรวจปี ${yr}`}</span>
               </div>
             </div>
           </div>
@@ -2107,11 +2337,16 @@
           </div>
         </div>
         ${!targetRec ? `<div class="rounded-xl bg-amber-50 border border-amber-300 text-amber-900 px-4 py-2 text-xs font-semibold text-center">ยังไม่มีผลตรวจสุขภาพประจำปี พ.ศ. ${yr} สำหรับเจ้าหน้าที่ท่านนี้ (แสดงเฉพาะประวัติย้อนหลังในกราฟ ไม่นำผลปีเก่ามาสวมแทน)</div>` : ''}
-        ${theme !== 'classic' ? `<div class="grid grid-cols-6 gap-2.5">${kpis.map(k => `<div class="rounded-xl border px-3 py-2 ${k.v === '-' ? 'bg-slate-100 border-slate-200 text-slate-500' : badgeTone(k.l)}"><div class="flex justify-between text-[11px] font-semibold"><span>${k.t} (ปี ${String(yr).slice(-2)})</span><span>${k.v === '-' ? '-' : stTxt(k.l)}</span></div><div class="text-xl font-bold text-slate-900 mt-0.5">${k.v}</div></div>`).join('')}</div>` : ''}
+        ${theme !== 'classic' ? `<div class="grid grid-cols-6 gap-2.5">${kpis.map(k => `<div title="${k.title || k.v}" class="rounded-xl border px-3 py-2 ${k.v === '-' ? 'bg-slate-100 border-slate-200 text-slate-500' : badgeTone(k.l)}"><div class="flex justify-between text-[11px] font-semibold"><span>${k.t} (ปี ${String(yr).slice(-2)})</span><span>${k.v === '-' ? '-' : stTxt(k.l)}</span></div><div class="text-lg font-bold text-slate-900 mt-0.5 truncate">${k.v}</div></div>`).join('')}</div>` : ''}
         <div class="grid grid-cols-3 gap-3.5">
-          <div class="bg-white rounded-xl border border-slate-200 p-3"><div class="text-center font-bold text-xs mb-1">ไขมันในเลือด (Chol &lt; ${refInfo.rules.chol_lvl1})</div><div class="h-36"><canvas id="pChart1"></canvas></div>${miniTbl(lipidS)}</div>
-          <div class="bg-white rounded-xl border border-slate-200 p-3"><div class="text-center font-bold text-xs mb-1">การทำงานของไต (GFR ≥ ${refInfo.rules.gfr_lvl2})</div><div class="h-36"><canvas id="pChart2"></canvas></div>${miniTbl(kidneyS)}</div>
-          <div class="bg-white rounded-xl border border-slate-200 p-3"><div class="text-center font-bold text-xs mb-1">การทำงานของตับ (SGOT/PT &lt; ${refInfo.rules.sgot_lvl2})</div><div class="h-36"><canvas id="pChart3"></canvas></div>${miniTbl(liverS)}</div>
+          <div class="bg-white rounded-xl border border-slate-200 p-3"><div class="text-center font-bold text-xs mb-1">${box1Title}</div><div class="h-36"><canvas id="pChart1"></canvas></div>${miniTbl(box1S)}</div>
+          <div class="bg-white rounded-xl border border-slate-200 p-3"><div class="text-center font-bold text-xs mb-1">${box2Title}</div><div class="h-36"><canvas id="pChart2"></canvas></div>${miniTbl(box2S)}</div>
+          <div class="bg-white rounded-xl border border-slate-200 p-3 flex flex-col justify-between">
+            <div class="text-center font-bold text-xs mb-1.5">${box3Title}</div>
+            ${!isBasicPanel
+              ? `<div class="h-36"><canvas id="pChart3"></canvas></div>${miniTbl(box3S)}`
+              : `<div class="flex-1 flex flex-col justify-center">${renderUaCxrHtmlTable(staff, last4, true)}</div>`}
+          </div>
         </div>
         <div class="grid grid-cols-12 gap-3.5">
           <div class="col-span-5 rounded-xl p-3.5 ${probCls}">
@@ -2125,12 +2360,14 @@
         </div>
         <div class="flex items-center justify-between text-[11px] text-slate-400">
           <button onclick="goPresentSlide(1)" class="px-2.5 py-1 rounded bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold">◀ กลับหน้าสรุปความเสี่ยง</button>
-          <span>หอผู้ป่วยหนักศัลยกรรม 1 โรงพยาบาลอุดรธานี • รายงานปี พ.ศ. ${yr} • ${refInfo.isExact ? 'อ้างอิงเกณฑ์ผลแล็บปี พ.ศ. ' + yr : 'อิงเกณฑ์ผลแล็บปี พ.ศ. ' + (refInfo.sourceYear || yr)}</span>
+          <span>หอผู้ป่วยหนักศัลยกรรม 1 โรงพยาบาลอุดรธานี • รายงานปี พ.ศ. ${yr} (${isBasicPanel ? 'ชุดตรวจพื้นฐาน <35 ปี' : 'ชุดตรวจครบ ≥35 ปี'}) • ${refInfo.isExact ? 'อ้างอิงเกณฑ์ผลแล็บปี พ.ศ. ' + yr : 'อิงเกณฑ์ผลแล็บปี พ.ศ. ' + (refInfo.sourceYear || yr)}</span>
         </div>
       </div>`;
 
       const lbls = last4.map(r => `ปี ${r.year_be}`);
-      [['pChart1', lipidS], ['pChart2', kidneyS], ['pChart3', liverS]].forEach(([cid, ser]) => {
+      const chartsToDraw = [['pChart1', box1S], ['pChart2', box2S]];
+      if (!isBasicPanel && box3S) chartsToDraw.push(['pChart3', box3S]);
+      chartsToDraw.forEach(([cid, ser]) => {
         presCharts.push(new Chart(document.getElementById(cid).getContext('2d'), {
           type: 'line',
           data: { labels: lbls, datasets: ser.map(s => ({ label: s.label, data: s.data, borderColor: s.color, backgroundColor: s.color, borderWidth: 2, pointRadius: 4, tension: 0.2, spanGaps: true })) },
